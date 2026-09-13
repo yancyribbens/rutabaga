@@ -58,9 +58,7 @@ impl HashTracker {
     fn compute_block_height(file: &File) -> u32 {
         let bytes = file.metadata().unwrap().len();
         assert!(bytes.is_multiple_of(32));
-        let block_height = (bytes / 32) as u32;
-        println!("stored block height: {:?}", block_height);
-        block_height
+        (bytes / 32) as u32
     }
 
     fn write_genesis_hash(file: &mut File, map: &mut HashMap<BlockHash, u32>) {
