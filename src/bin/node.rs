@@ -80,6 +80,28 @@ fn build_headers_request(locator_hash: BlockHash) -> RawNetworkMessage {
     )
 }
 
+// expected workflow:
+// --- handshake ---
+// 1) Send a version message to host
+//    // TODO the height should be sent instead of always zero.
+// 2) Handle response from version message
+// 3) Send Verack in respons to version message
+// 4) Handle Verack message from host
+//  --- ibd ---
+// 5) Lookup the last hash received with HashTracker and send that to host
+//    // TODO the locator should be a list of hashes.  Currently only sending
+//    the first hash is fine when starting from zero, but, if a fork happend
+//    this causes the host to start transmitting again from the beginning.
+// 6) Send GetHeadersMessage with last hash (for IBD this will be the genesis block)
+// 7) Handle the Headers respons from host.  If the headers response is empty then we are up to
+//    date.  If it is not, then push headers into queue
+// 8) Send GetData with the list of headers from (7) which will be in 2k size chunks
+// 9) Handle the reply from GetData which is a Block corresponding to each hash header sent in (8)
+//    Remove the header from the queue created in (7) until there is none left, then send a
+//    getheader with the last one recieved
+//  10) repeat step (7) - Handle Headers adding them to queue
+//  11) repeat step (8) - Send GetData
+//  12) repeat until the reply to GetHeadersMessage is empty set meaning sync is complete.
 async fn connect(
     network: Network,
     address: SocketAddr,
@@ -91,6 +113,8 @@ async fn connect(
     let mut hash_tracker = HashTracker::new(tracker_path);
     let mut outs_file = OutsFile::new(outs_path);
     let mut spent_file = SpentFile::new(spent_path);
+    let mut handshake_complete = false;
+    let mut recieved_version_msg = false;
 
     let version_message = build_version_message(address);
     let first_message = RawNetworkMessage::new(network.magic(), version_message);
@@ -107,8 +131,19 @@ async fn connect(
 
         loop {
             let reply = RawNetworkMessage::consensus_decode(&mut stream_reader);
+
             if let Ok(r) = reply {
-                match r.payload() {
+                let payload = r.payload();
+
+                if !handshake_complete {
+                    if !matches!(payload, NetworkMessage::Verack | NetworkMessage::Version(_))
+                    {
+                        // TODO this should return an Error type
+                        return Ok(());
+                    }
+                }
+
+                match payload {
                     NetworkMessage::Block(block) => {
                         let header = block.header;
                         let block_hash = header.block_hash();
@@ -147,6 +182,8 @@ async fn connect(
                         }
                     }
                     NetworkMessage::Headers(headers) => {
+                        info!("recieved a headers message");
+                        debug!("headers recieved are: {:?}", headers);
                         if headers.is_empty() {
                             info!("No new headers from peer (all caught up).");
                         } else {
@@ -155,14 +192,14 @@ async fn connect(
                             let inv_vec: Vec<Inventory> =
                                 hashes.iter().map(|h| Inventory::Block(*h)).collect();
 
-                            let inv_message = RawNetworkMessage::new(
+                            let get_data_msg = RawNetworkMessage::new(
                                 bitcoin::Network::Signet.magic(),
                                 NetworkMessage::GetData(inv_vec.clone()),
                             );
 
                             blockhash_queue = hashes;
 
-                            let _ = stream.write_all(encode::serialize(&inv_message).as_slice());
+                            let _ = stream.write_all(encode::serialize(&get_data_msg).as_slice());
                         }
                     }
                     NetworkMessage::Inv(inv_vec) => {
@@ -186,6 +223,7 @@ async fn connect(
                         }
                     }
                     NetworkMessage::Version(_) => {
+                        recieved_version_msg = true;
                         info!("Received version message from peer: {:?}", r.payload());
 
                         let second_message = RawNetworkMessage::new(
@@ -194,23 +232,35 @@ async fn connect(
                         );
 
                         let _ = stream.write_all(encode::serialize(&second_message).as_slice());
+
                         info!("reply to version message with Verack");
                     }
                     NetworkMessage::Verack => {
-                        info!("peer sent Verack");
+                        if recieved_version_msg {
+                            info!("peer sent Verack");
 
-                        let (height, hash) = hash_tracker.last_hash();
-                        info!("send block height {} {:?} to peer", height, hash);
+                            let (height, hash) = hash_tracker.last_hash();
+                            info!("send block height {} {:?} to peer", height, hash);
 
-                        let msg = build_headers_request(hash);
-                        let _ = stream.write_all(encode::serialize(&msg).as_slice());
+                            let msg = build_headers_request(hash);
+                            let _ = stream.write_all(encode::serialize(&msg).as_slice());
+                            handshake_complete = true;
+                        } else {
+                            // TODO this should return an Error type
+                            return Ok(());
+                        }
                     }
                     NetworkMessage::Ping(nonce) => {
-                        trace!("Received Ping {:?}", nonce);
-                        let pong = NetworkMessage::Pong(*nonce);
-                        let reply = RawNetworkMessage::new(bitcoin::Network::Signet.magic(), pong);
-                        let _ = stream.write_all(encode::serialize(&reply).as_slice());
-                        trace!("Sent Pong {:?}", nonce);
+                        if handshake_complete {
+                            trace!("Received Ping {:?}", nonce);
+                            let pong = NetworkMessage::Pong(*nonce);
+                            let reply = RawNetworkMessage::new(bitcoin::Network::Signet.magic(), pong);
+                            let _ = stream.write_all(encode::serialize(&reply).as_slice());
+                            trace!("Sent Pong {:?}", nonce);
+                        } else {
+                            // TODO this should return an Error type
+                            return Ok(());
+                        }
                     }
                     _ => {
                         debug!("unimplemented: {:?}", r.payload());
@@ -222,7 +272,9 @@ async fn connect(
                 if decoding_fails > 100 {
                     error!("reached connection error limit, shutting down");
                     let _ = stream.shutdown(Shutdown::Both);
-                    process::exit(1);
+
+                    // TODO this should return an Error type
+                    return Ok(());
                 }
             }
         }
@@ -271,12 +323,10 @@ fn build_version_message(address: SocketAddr) -> NetworkMessage {
     })
 }
 
-#[tokio::main]
-async fn main() -> std::io::Result<()> {
-    env_logger::init();
-    info!("Loading Rutabaga");
-
-    let args: Vec<String> = env::args().collect();
+use std::path::PathBuf;
+fn arg_parse(args: Vec<String>) -> Option<(SocketAddr, PathBuf, ScriptBuf, PathBuf, PathBuf)> {
+    // prevent duplicates
+    let mut paths = std::collections::HashSet::new();
 
     if args.len() < 5 {
         error!(
@@ -287,16 +337,14 @@ async fn main() -> std::io::Result<()> {
     }
 
     let str_address = &args[1];
-    let address: SocketAddr = str_address.parse().unwrap_or_else(|error| {
+    let address = str_address.parse().unwrap_or_else(|error| {
         error!("Error parsing address: {:?}", error);
         process::exit(1);
     });
 
-    let mut paths = std::collections::HashSet::new();
-
     let str_tracker_path = &args[2];
     paths.insert(str_tracker_path);
-    let tracker_path = Path::new(&str_tracker_path);
+    let tracker_path = Path::new(&str_tracker_path).to_path_buf();
 
     let str_keys_path = &args[3];
     paths.insert(str_keys_path);
@@ -304,23 +352,217 @@ async fn main() -> std::io::Result<()> {
 
     let str_outputs_path = &args[4];
     paths.insert(str_outputs_path);
-    let outputs_path = Path::new(&str_outputs_path);
+    let outputs_path = Path::new(&str_outputs_path).to_path_buf();
 
     let str_spent_path = &args[5];
     paths.insert(str_spent_path);
-    let spent_path = Path::new(&str_spent_path);
+    let spent_path = Path::new(&str_spent_path).to_path_buf();
 
     if paths.len() < 4 {
         error!(
             "Error paths are not unique: {:?} {:?} {:?} {:?}",
             str_tracker_path, str_keys_path, str_outputs_path, str_spent_path
         );
-        process::exit(1);
+        // TODO this should be an error type returned
+        return None
     }
 
+    Some((address, tracker_path, spend_script, outputs_path, spent_path))
+}
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    env_logger::init();
+    info!("Loading Rutabaga");
+
+    let args: Vec<String> = env::args().collect();
+    let (address, tracker_path, spend_script, outputs_path, spent_path) = arg_parse(args).unwrap();
+
     let _ =
-        connect(Network::Signet, address, &spend_script, outputs_path, spent_path, tracker_path)
+        connect(Network::Signet, address, &spend_script, &outputs_path, &spent_path, &tracker_path)
             .await;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use std::net::TcpListener;
+    use std::thread;
+    use tempfile::NamedTempFile;
+
+    fn files() -> (NamedTempFile, NamedTempFile, NamedTempFile) {
+        let tracker_file = NamedTempFile::new().unwrap();
+        let outs_file = NamedTempFile::new().unwrap();
+        let spent_file = NamedTempFile::new().unwrap();
+
+        (tracker_file, outs_file, spent_file)
+    }
+
+    #[tokio::test]
+    async fn no_server_response() {
+        let (tracker_file, outs_file, spent_file) = files();
+
+        // Bind to port 0 for a random available port
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        // Spawn mock server and drop connection immediately
+        thread::spawn(move || {
+            if let Ok((mut _socket, _)) = listener.accept() {
+            }
+        });
+
+        let spend_script = ScriptBuf::new();
+
+        let result =
+            connect(
+                Network::Signet,
+                addr,
+                &spend_script,
+                outs_file.path(),
+                spent_file.path(),
+                tracker_file.path()
+            ).await;
+        // TODO this should be an error type.
+        assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn handshake_response() {
+        let (tracker_file, outs_file, spent_file) = files();
+
+        let (socket, handle) = phantom_node::handshake_handler();
+
+        // Spawn mock server
+        let spend_script = ScriptBuf::new();
+
+        let _result =
+            connect(
+                Network::Signet,
+                socket,
+                &spend_script,
+                outs_file.path(),
+                spent_file.path(),
+                tracker_file.path()
+            ).await;
+
+        assert!(handle.join().is_ok());
+    }
+
+    #[tokio::test]
+    async fn ignores_ping_before_handshake() {
+        let (tracker_file, outs_file, spent_file) = files();
+        let (socket, handle) = phantom_node::ping_before_sending_version();
+
+        let spend_script = ScriptBuf::new();
+
+        let _result = connect(
+            Network::Signet,
+            socket,
+            &spend_script,
+            outs_file.path(),
+            spent_file.path(),
+            tracker_file.path()
+        ).await;
+
+        assert!(handle.join().is_ok());
+    }
+
+    #[tokio::test]
+    async fn ignores_verack_before_handshake() {
+        let (tracker_file, outs_file, spent_file) = files();
+        let (socket, handle) = phantom_node::verack_before_sending_version();
+
+        let spend_script = ScriptBuf::new();
+
+        let _result = connect(
+            Network::Signet,
+            socket,
+            &spend_script,
+            outs_file.path(),
+            spent_file.path(),
+            tracker_file.path()
+        ).await;
+
+        assert!(handle.join().is_ok());
+    }
+
+    #[tokio::test]
+    async fn ignores_header_request_before_handshake() {
+        let (tracker_file, outs_file, spent_file) = files();
+        let (socket, handle) = phantom_node::header_request_before_sending_version();
+
+        let spend_script = ScriptBuf::new();
+
+        let _result = connect(
+            Network::Signet,
+            socket,
+            &spend_script,
+            outs_file.path(),
+            spent_file.path(),
+            tracker_file.path()
+        ).await;
+
+        assert!(handle.join().is_ok());
+    }
+
+    #[tokio::test]
+    async fn ignores_block_request_before_handshake() {
+        let (tracker_file, outs_file, spent_file) = files();
+        let (socket, handle) = phantom_node::block_message_before_sending_version();
+
+        let spend_script = ScriptBuf::new();
+
+        let _result = connect(
+            Network::Signet,
+            socket,
+            &spend_script,
+            outs_file.path(),
+            spent_file.path(),
+            tracker_file.path()
+        ).await;
+
+        assert!(handle.join().is_ok());
+    }
+
+    #[tokio::test]
+    async fn ignores_inv_request_before_handshake() {
+        let (tracker_file, outs_file, spent_file) = files();
+        let (socket, handle) = phantom_node::inv_request_before_sending_version();
+
+        let spend_script = ScriptBuf::new();
+
+        let _result = connect(
+            Network::Signet,
+            socket,
+            &spend_script,
+            outs_file.path(),
+            spent_file.path(),
+            tracker_file.path()
+        ).await;
+
+        assert!(handle.join().is_ok());
+    }
+
+    #[tokio::test]
+    async fn start_ibd() {
+        let (tracker_file, outs_file, spent_file) = files();
+        let (socket, handle) = phantom_node::ibd_handler();
+
+        let spend_script = ScriptBuf::new();
+
+        let _result = connect(
+            Network::Signet,
+            socket,
+            &spend_script,
+            outs_file.path(),
+            spent_file.path(),
+            tracker_file.path()
+        ).await;
+
+        assert!(handle.join().is_ok());
+    }
 }
