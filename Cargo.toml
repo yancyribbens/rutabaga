@@ -16,5 +16,7 @@ env_logger = "0.11"
 tempfile = "3"
 arbtest = "0.3.2"
 
+phantom-node = { git = "https://github.com/yancyribbens/phantom-node.git", rev = "d80d45ae56a4c18a47089a3b7f081908bcf4273c" }
+
 [[bin]]
 name = "wallet"
