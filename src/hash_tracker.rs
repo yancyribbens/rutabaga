@@ -107,7 +107,7 @@ impl HashTracker {
         self.map.get(hash)
     }
 
-    pub fn get_block_at_height(&mut self, height: i64) -> Option<BlockHash> {
+    pub fn get_hash_at_height(&mut self, height: i64) -> Option<BlockHash> {
         let hash_height: Vec<(BlockHash, i64)> = self.map.clone().into_iter().collect();
 
         for (bh, h) in hash_height {
@@ -137,13 +137,13 @@ mod tests {
         let next_hash: BlockHash = next_hash_str.parse().unwrap();
         tracker.insert_and_store(next_hash, 1);
 
-        let block_hash = tracker.get_block_at_height(2);
+        let block_hash = tracker.get_hash_at_height(2);
         assert!(block_hash.is_none());
 
-        let block_hash = tracker.get_block_at_height(1).unwrap();
+        let block_hash = tracker.get_hash_at_height(1).unwrap();
         assert_eq!(block_hash, next_hash);
 
-        let block_hash = tracker.get_block_at_height(0).unwrap();
+        let block_hash = tracker.get_hash_at_height(0).unwrap();
         assert_eq!(block_hash, GENESIS_BLOCKHASH.parse().unwrap());
     }
 

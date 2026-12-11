@@ -65,12 +65,12 @@ fn read_pubkey_from_file(keys_file_path: &str) -> ScriptBuf {
     ScriptBuf::new_p2tr(&s, kp.x_only_public_key().0, None)
 }
 
-fn build_headers_request(locator_hash: BlockHash) -> RawNetworkMessage {
+fn build_headers_request(locator_hashes: &Vec<BlockHash>) -> RawNetworkMessage {
     let stop_hash: BlockHash = BlockHash::from_slice(&[0; 32]).unwrap();
 
     let get_headers_msg = GetHeadersMessage {
         version: PROTOCOL_VERSION,
-        locator_hashes: vec![locator_hash],
+        locator_hashes: locator_hashes.to_vec(),
         stop_hash,
     };
 
@@ -79,6 +79,58 @@ fn build_headers_request(locator_hash: BlockHash) -> RawNetworkMessage {
         NetworkMessage::GetHeaders(get_headers_msg),
     )
 }
+
+pub const MAX_LOCATOR_HASHES: usize = 101;
+
+pub fn build_locator(tip_height: i64, hash_tracker: &mut HashTracker) -> Option<Vec<BlockHash>>
+{
+    let mut hashes = Vec::with_capacity(MAX_LOCATOR_HASHES);
+    let mut step: i64 = 1;
+    let mut height = tip_height;
+
+    loop {
+        hashes.push(hash_tracker.get_hash_at_height(height)?);
+        if height == 0 || hashes.len() >= MAX_LOCATOR_HASHES {
+            break;
+        }
+
+        height = height.saturating_sub(step);
+        if hashes.len() > 10 {
+            step = step.saturating_mul(2);
+        }
+    }
+
+    Some(hashes)
+}
+
+/// Constructs a block locator for the given chain tip.
+///
+/// `get_ancestor(h)` must return the block hash at height `h` on the best chain.
+///
+/// # Errors
+///
+/// Returns an error if `get_ancestor` returns an error.
+//pub fn build<F, E>(tip_height: u32, mut get_ancestor: F) -> Result<Self, E>
+//where
+    //F: FnMut(u32) -> Result<BlockHash, E>,
+//{
+    //let mut hashes = Vec::with_capacity(MAX_LOCATOR_HASHES);
+    //let mut step: u32 = 1;
+    //let mut height = tip_height;
+
+    //loop {
+        //hashes.push(get_ancestor(height)?);
+        //if height == 0 || hashes.len() >= MAX_LOCATOR_HASHES {
+            //break;
+        //}
+        //height = height.saturating_sub(step);
+        //if hashes.len() > 10 {
+            //step = step.saturating_mul(2);
+        //}
+    //}
+
+    //Ok(Self(hashes))
+//}
 
 // expected workflow:
 // --- handshake ---
@@ -177,7 +229,10 @@ async fn connect(
 
                         if blockhash_queue.is_empty() {
                             debug!("done, ready for next block");
-                            let msg = build_headers_request(block_hash);
+
+                            let (height, _) = hash_tracker.last_hash();
+                            let locator_hashes = build_locator(height, &mut hash_tracker).unwrap();
+                            let msg = build_headers_request(&locator_hashes);
                             let _ = stream.write_all(encode::serialize(&msg).as_slice());
                         }
                     }
@@ -242,7 +297,10 @@ async fn connect(
                             let (height, hash) = hash_tracker.last_hash();
                             info!("send block height {} {:?} to peer", height, hash);
 
-                            let msg = build_headers_request(hash);
+                            let (height, _) = hash_tracker.last_hash();
+                            let locator_hashes = build_locator(height, &mut hash_tracker).unwrap();
+                            let msg = build_headers_request(&locator_hashes);
+
                             let _ = stream.write_all(encode::serialize(&msg).as_slice());
                             handshake_complete = true;
                         } else {
@@ -564,5 +622,9 @@ mod tests {
         ).await;
 
         assert!(handle.join().is_ok());
+    }
+
+    #[tokio::test]
+    async fn logarithmic_build_method() {
     }
 }
