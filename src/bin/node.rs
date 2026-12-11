@@ -21,6 +21,8 @@ use log::{debug, error, info, trace};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpStream};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use bitcoin::p2p::message_blockdata::BlockLocator;
+
 pub fn script_grep<'a>(
     script_pubkey: &'a ScriptBuf,
     block: &'a bitcoin::Block,
@@ -65,12 +67,12 @@ fn read_pubkey_from_file(keys_file_path: &str) -> ScriptBuf {
     ScriptBuf::new_p2tr(&s, kp.x_only_public_key().0, None)
 }
 
-fn build_headers_request(locator_hash: BlockHash) -> RawNetworkMessage {
+fn build_headers_request(locator: BlockLocator) -> RawNetworkMessage {
     let stop_hash: BlockHash = BlockHash::from_slice(&[0; 32]).unwrap();
 
     let get_headers_msg = GetHeadersMessage {
         version: PROTOCOL_VERSION,
-        locator_hashes: vec![locator_hash],
+        locator_hashes: locator,
         stop_hash,
     };
 
@@ -177,7 +179,8 @@ async fn connect(
 
                         if blockhash_queue.is_empty() {
                             debug!("done, ready for next block");
-                            let msg = build_headers_request(block_hash);
+                            let locator: BlockLocator = BlockLocator::from(vec![block_hash]);
+                            let msg = build_headers_request(locator);
                             let _ = stream.write_all(encode::serialize(&msg).as_slice());
                         }
                     }
@@ -242,7 +245,10 @@ async fn connect(
                             let (height, hash) = hash_tracker.last_hash();
                             info!("send block height {} {:?} to peer", height, hash);
 
-                            let msg = build_headers_request(hash);
+                            let (height, _) = hash_tracker.last_hash();
+                            let locator_hashes = hash_tracker.build_locator(height).unwrap();
+                            let msg = build_headers_request(locator_hashes);
+
                             let _ = stream.write_all(encode::serialize(&msg).as_slice());
                             handshake_complete = true;
                         } else {
@@ -551,6 +557,31 @@ mod tests {
     async fn start_ibd() {
         let (tracker_file, outs_file, spent_file) = files();
         let (socket, handle) = phantom_node::ibd_handler();
+
+        let spend_script = ScriptBuf::new();
+
+        let _result = connect(
+            Network::Signet,
+            socket,
+            &spend_script,
+            outs_file.path(),
+            spent_file.path(),
+            tracker_file.path()
+        ).await;
+
+        assert!(handle.join().is_ok());
+    }
+
+    #[tokio::test]
+    async fn resume_node() {
+        let (tracker_file, outs_file, spent_file) = files();
+        let mut tracker = HashTracker::new(tracker_file.path());
+
+        let next_hash = "240e8d0a18af05060f7a2ad6c70c4ac97f7b997a256a5949281d863963b7e4d7";
+        let block_hash = next_hash.parse().unwrap();
+        tracker.insert_and_store(block_hash, 1);
+
+        let (socket, handle) = phantom_node::resume_handler();
 
         let spend_script = ScriptBuf::new();
 
