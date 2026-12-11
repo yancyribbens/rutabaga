@@ -106,6 +106,18 @@ impl HashTracker {
     pub fn get_hash_height(&mut self, hash: &BlockHash) -> Option<&i64> {
         self.map.get(hash)
     }
+
+    pub fn get_block_at_height(&mut self, height: i64) -> Option<BlockHash> {
+        let hash_height: Vec<(BlockHash, i64)> = self.map.clone().into_iter().collect();
+
+        for (bh, h) in hash_height {
+            if h == height {
+                return Some(bh)
+            }
+        };
+
+        return None
+    }
 }
 
 #[cfg(test)]
@@ -116,6 +128,23 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let hash_path = dir.path().join("hashes_file");
         HashTracker::new(&hash_path)
+    }
+
+    #[test]
+    fn find_by_height() {
+        let mut tracker = new_tracker();
+        let next_hash_str = "00000086d6b2636cb2a392d45edc4ec544a10024d30141c9adf4bfd9de533b53";
+        let next_hash: BlockHash = next_hash_str.parse().unwrap();
+        tracker.insert_and_store(next_hash, 1);
+
+        let block_hash = tracker.get_block_at_height(2);
+        assert!(block_hash.is_none());
+
+        let block_hash = tracker.get_block_at_height(1).unwrap();
+        assert_eq!(block_hash, next_hash);
+
+        let block_hash = tracker.get_block_at_height(0).unwrap();
+        assert_eq!(block_hash, GENESIS_BLOCKHASH.parse().unwrap());
     }
 
     #[test]
