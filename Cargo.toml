@@ -4,7 +4,8 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-bitcoin = { version = "0.32", features = ["arbitrary", "rand-std"] }
+bitcoin = { version = "0.32.103", features = ["arbitrary", "rand-std"] }
+#bitcoin = { path = "../rust-bitcoin/bitcoin", features = ["arbitrary", "rand-std"] }
 bitcoin-transaction-builder = { version = "0.1" }
 clap = { version = "4", features = ["derive"] }
 tokio = { version = "1.54", features = ["macros", "rt-multi-thread"] }
@@ -15,8 +16,10 @@ env_logger = "0.11"
 [dev-dependencies]
 tempfile = "3"
 arbtest = "0.3.2"
-
-phantom-node = { git = "https://github.com/yancyribbens/phantom-node.git", rev = "d80d45ae56a4c18a47089a3b7f081908bcf4273c" }
+phantom-node = { git = "https://github.com/yancyribbens/phantom-node.git", rev = "643a3b86d67ac3484c82cf5d13839a873ecfc62f" }
 
 [[bin]]
 name = "wallet"
+
+[patch.crates-io]
+bitcoin = { git = "https://github.com/yancyribbens/rust-bitcoin.git", rev = "eda1451d580f040ef1d7a1c6ff0cfcc4bc4d4382" }
