@@ -22,6 +22,7 @@ use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpStream};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bitcoin::p2p::message_blockdata::BlockLocator;
+use bitcoin::p2p::message_blockdata::LocatableBlocks;
 
 pub fn script_grep<'a>(
     script_pubkey: &'a ScriptBuf,
@@ -137,12 +138,10 @@ async fn connect(
             if let Ok(r) = reply {
                 let payload = r.payload();
 
-                if !handshake_complete {
-                    if !matches!(payload, NetworkMessage::Verack | NetworkMessage::Version(_))
-                    {
-                        // TODO this should return an Error type
-                        return Ok(());
-                    }
+                if !handshake_complete && !matches!(payload, NetworkMessage::Verack | NetworkMessage::Version(_))
+                {
+                    // TODO this should return an Error type
+                    return Ok(());
                 }
 
                 match payload {
@@ -246,7 +245,7 @@ async fn connect(
                             info!("send block height {} {:?} to peer", height, hash);
 
                             let (height, _) = hash_tracker.last_hash();
-                            let locator_hashes = hash_tracker.build_locator(height).unwrap();
+                            let locator_hashes: BlockLocator = hash_tracker.build_locator(height);
                             let msg = build_headers_request(locator_hashes);
 
                             let _ = stream.write_all(encode::serialize(&msg).as_slice());

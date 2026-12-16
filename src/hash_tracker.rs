@@ -16,7 +16,7 @@ use std::path::Path;
 
 use bitcoin::hashes::Hash;
 use bitcoin::BlockHash;
-use bitcoin::p2p::message_blockdata::BlockLocator;
+use bitcoin::p2p::message_blockdata::LocatableBlocks;
 use log::{debug, info, trace};
 
 const GENESIS_BLOCKHASH: &str = "00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef6";
@@ -33,6 +33,20 @@ pub enum HashTrackerError {
 pub struct HashTracker {
     file: File,
     map: HashMap<BlockHash, u32>,
+}
+
+impl LocatableBlocks for HashTracker {
+    fn get_hash_by_height(&self, height: u32) -> Option<BlockHash> {
+        let hash_height: Vec<(BlockHash, u32)> = self.map.clone().into_iter().collect();
+
+        for (bh, h) in hash_height {
+            if h == height {
+                return Some(bh)
+            }
+        };
+
+        None
+    }
 }
 
 impl HashTracker {
@@ -61,16 +75,6 @@ impl HashTracker {
 
         info!("Done Loading HashTracker");
         Self { file, map }
-    }
-
-    pub fn build_locator(&mut self, tip_height: u32) -> Option<BlockLocator> {
-        let closure = |height: u32| -> Result<BlockHash, HashTrackerError> {
-            self.get_hash_at_height(height)
-        };
-
-        let locator = BlockLocator::build(tip_height, closure).ok()?;
-
-        Some(locator)
     }
 
     fn compute_block_height(file: &File) -> u32 {
@@ -124,18 +128,6 @@ impl HashTracker {
     pub fn get_hash_height(&mut self, hash: &BlockHash) -> Option<&u32> {
         self.map.get(hash)
     }
-
-    pub fn get_hash_at_height(&mut self, height: u32) -> Result<BlockHash, HashTrackerError> {
-        let hash_height: Vec<(BlockHash, u32)> = self.map.clone().into_iter().collect();
-
-        for (bh, h) in hash_height {
-            if h == height {
-                return Ok(bh)
-            }
-        };
-
-        return Err(HashTrackerError::LocatorBuild)
-    }
 }
 
 #[cfg(test)]
@@ -155,13 +147,13 @@ mod tests {
         let next_hash: BlockHash = next_hash_str.parse().unwrap();
         tracker.insert_and_store(next_hash, 1);
 
-        let block_hash = tracker.get_hash_at_height(2);
-        assert!(block_hash.is_err());
+        let block_hash = tracker.get_hash_by_height(2);
+        assert!(block_hash.is_none());
 
-        let block_hash = tracker.get_hash_at_height(1).unwrap();
+        let block_hash = tracker.get_hash_by_height(1).unwrap();
         assert_eq!(block_hash, next_hash);
 
-        let block_hash = tracker.get_hash_at_height(0).unwrap();
+        let block_hash = tracker.get_hash_by_height(0).unwrap();
         assert_eq!(block_hash, GENESIS_BLOCKHASH.parse().unwrap());
     }
 
