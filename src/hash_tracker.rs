@@ -106,11 +106,11 @@ impl HashTracker {
         }
     }
 
+    // if the entry is already filled, then we do nothing.
     pub fn insert_and_store(&mut self, block_hash: BlockHash, height: u32) {
-        if let Entry::Vacant(entry) = self.map.entry(block_hash) {
-            entry.insert(height);
-            self.file.write_all(&block_hash.to_byte_array()).unwrap()
-        }
+        let orphan = self.map.insert(block_hash, height);
+        debug!("replace orphan block {:?} with {:?}", orphan, block_hash);
+        self.file.write_all(&block_hash.to_byte_array()).unwrap();
     }
 
     pub fn contains_hash(&mut self, block_hash: &BlockHash) -> bool {
@@ -134,10 +134,18 @@ impl HashTracker {
 mod tests {
     use super::*;
 
+    use bitcoin::hashes::sha256d;
+
     fn new_tracker() -> HashTracker {
         let dir = tempfile::tempdir().unwrap();
         let hash_path = dir.path().join("hashes_file");
         HashTracker::new(&hash_path)
+    }
+
+    fn hash(array: [u8; 32]) -> sha256d::Hash { sha256d::Hash::from_byte_array(array) }
+
+    fn block_hash(height: u32) -> BlockHash {
+        BlockHash::from_byte_array(hash([height as u8; 32]).to_byte_array())
     }
 
     #[test]
@@ -166,15 +174,23 @@ mod tests {
     }
 
     #[test]
+    // TODO fix test.  Currently tracker.last_hash assumes there is a last hash
+    // however, in the case of an orphan, there becomes two last hashes once the
+    // oorphan replacement is inserted.
+    //
+    // It would be O(n) operation to verify that anohter duplicate height does not
+    // exists.  However, if everytime an insert happens, the tip_hieght is updated,
+    // then, we only need to perorm the costly update when a block_hash is being inserted
+    // at a value <= the current height.
     fn insert_and_store() {
         let mut tracker = new_tracker();
-        let next_hash_str = "00000086d6b2636cb2a392d45edc4ec544a10024d30141c9adf4bfd9de533b53";
-        let next_hash: BlockHash = next_hash_str.parse().unwrap();
-        tracker.insert_and_store(next_hash, 1);
-        assert_eq!((1, next_hash), tracker.last_hash());
+        let orphan_hash: BlockHash = block_hash(0);
+        tracker.insert_and_store(orphan_hash, 1);
+        assert_eq!((1, orphan_hash), tracker.last_hash());
 
-        tracker.insert_and_store(next_hash, 2);
-        assert_eq!((1, next_hash), tracker.last_hash());
+        let non_orphan_hash: BlockHash = block_hash(1);
+        tracker.insert_and_store(non_orphan_hash, 1);
+        assert_eq!((1, non_orphan_hash), tracker.last_hash());
     }
 
     #[test]

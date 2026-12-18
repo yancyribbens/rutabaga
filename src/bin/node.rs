@@ -148,16 +148,19 @@ async fn connect(
                     NetworkMessage::Block(block) => {
                         let header = block.header;
                         let block_hash = header.block_hash();
+                        println!("got hash {:?}", block_hash);
                         blockhash_queue.retain(|bh| *bh != block_hash);
 
                         let prev_blockhash = header.prev_blockhash;
                         if let Some(prev_height) = hash_tracker.get_hash_height(&prev_blockhash) {
+                            println!("prev height {:?}", prev_height);
                             let height = prev_height + 1;
                             info!(
                                 "recieved hash from peer at height: {:?} with hash {:?}",
                                 height, block_hash
                             );
 
+                            println!("insert and store bh {} @ hieight {}", block_hash, height);
                             hash_tracker.insert_and_store(block_hash, height);
 
                             // check the block for any matching keys
@@ -394,6 +397,7 @@ async fn main() -> std::io::Result<()> {
 mod tests {
     use super::*;
 
+    use bitcoin::hashes::sha256d;
     use std::net::TcpListener;
     use std::thread;
     use tempfile::NamedTempFile;
@@ -404,6 +408,12 @@ mod tests {
         let spent_file = NamedTempFile::new().unwrap();
 
         (tracker_file, outs_file, spent_file)
+    }
+
+    fn hash(array: [u8; 32]) -> sha256d::Hash { sha256d::Hash::from_byte_array(array) }
+
+    fn block_hash(height: u32) -> BlockHash {
+        BlockHash::from_byte_array(hash([height as u8; 32]).to_byte_array())
     }
 
     #[tokio::test]
@@ -576,8 +586,7 @@ mod tests {
         let (tracker_file, outs_file, spent_file) = files();
         let mut tracker = HashTracker::new(tracker_file.path());
 
-        let next_hash = "240e8d0a18af05060f7a2ad6c70c4ac97f7b997a256a5949281d863963b7e4d7";
-        let block_hash = next_hash.parse().unwrap();
+        let block_hash = block_hash(1);
         tracker.insert_and_store(block_hash, 1);
 
         let (socket, handle) = phantom_node::resume_handler();
@@ -594,5 +603,33 @@ mod tests {
         ).await;
 
         assert!(handle.join().is_ok());
+    }
+
+    #[tokio::test]
+    async fn resume_node_from_orphan() {
+        let (tracker_file, outs_file, spent_file) = files();
+        let mut tracker = HashTracker::new(tracker_file.path());
+
+        let block_hash = block_hash(0);
+        tracker.insert_and_store(block_hash, 1);
+
+        let (socket, handle) = phantom_node::resume_from_orphan_handler();
+
+        let spend_script = ScriptBuf::new();
+
+        let _result = connect(
+            Network::Signet,
+            socket,
+            &spend_script,
+            outs_file.path(),
+            spent_file.path(),
+            tracker_file.path()
+        ).await;
+
+        assert!(handle.join().is_ok());
+
+        let non_orphan_hash = "240e8d0a18af05060f7a2ad6c70c4ac97f7b997a256a5949281d863963b7e4d7";
+        let non_orphan_block_hash: BlockHash = non_orphan_hash.parse().unwrap();
+        assert_eq!(tracker.get_hash_by_height(1).unwrap(), non_orphan_block_hash);
     }
 }
