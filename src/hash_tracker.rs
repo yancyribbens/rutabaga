@@ -21,8 +21,6 @@ use log::{debug, info, trace};
 
 const GENESIS_BLOCKHASH: &str = "00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef6";
 
-use std::collections::hash_map::Entry;
-
 /// Error types returned during the selection process when no match is found.
 #[derive(Clone, Debug, PartialEq)]
 pub enum HashTrackerError {
@@ -30,9 +28,11 @@ pub enum HashTrackerError {
     LocatorBuild,
 }
 
+#[derive(Debug)]
 pub struct HashTracker {
     file: File,
     map: HashMap<BlockHash, u32>,
+    tip_height: u32
 }
 
 impl LocatableBlocks for HashTracker {
@@ -61,56 +61,122 @@ impl HashTracker {
             .open(path)
             .unwrap();
 
-        let block_height = Self::compute_block_height(&file);
-        info!("Start at blockheight {:?}", block_height);
+        let resume = Self::resume_from_file(&file);
+        info!("resume from stored chain data: {:?}", file);
         let mut map = HashMap::new();
 
-        if block_height == 0 {
-            info!("Write genesis blockhash to file {}", GENESIS_BLOCKHASH);
+        let mut tip_height = 0;
+        if !resume {
+            info!("Write genesis blockhash {} to new file {:?}", GENESIS_BLOCKHASH, file);
             Self::write_genesis_hash(&mut file, &mut map);
         } else {
             info!("Reading stored hashes into memory");
-            Self::read_file_into_map(&mut file, &mut map, block_height);
+            tip_height = Self::read_file_into_map(&mut file, &mut map);
         }
 
         info!("Done Loading HashTracker");
-        Self { file, map }
+        Self { file, map, tip_height }
+    }
+
+    fn resume_from_file(file: &File) -> bool {
+        let bytes = file.metadata().unwrap().len();
+        assert!(bytes.is_multiple_of(33));
+        bytes > 0
     }
 
     fn compute_block_height(file: &File) -> u32 {
         let bytes = file.metadata().unwrap().len();
-        assert!(bytes.is_multiple_of(32));
-        (bytes / 32) as u32
+        (bytes / 33) as u32
     }
 
     fn write_genesis_hash(file: &mut File, map: &mut HashMap<BlockHash, u32>) {
+        let hash_attribute: &[u8] = &[1];
         let genesis_block_hash: BlockHash = GENESIS_BLOCKHASH.parse().unwrap();
-        file.write_all(&genesis_block_hash.to_byte_array()).unwrap();
+        let block_hash = genesis_block_hash.to_byte_array();
+ 
+        let mut block_hash_entry = [0u8; 33];
+        block_hash_entry[..1].copy_from_slice(hash_attribute);
+        block_hash_entry[1..].copy_from_slice(&block_hash);
+ 
+        file.write_all(&block_hash_entry).unwrap();
         map.insert(genesis_block_hash, 0u32);
     }
 
-    fn read_file_into_map(file: &mut File, map: &mut HashMap<BlockHash, u32>, block_height: u32) {
-        let mut buf = [0; 32];
+    fn read_file_into_map(file: &mut File, map: &mut HashMap<BlockHash, u32>) -> u32 {
+        let block_height = Self::compute_block_height(file);
+        let mut buf = [0; 33];
         let mut read_count = 0;
+        let mut tip_height = 0;
         while read_count < block_height {
             file.read_exact(&mut buf).unwrap();
-            let stored_hash: BlockHash = BlockHash::from_slice(&buf).unwrap();
 
-            trace!(
-                "reading hash from file at height: {:?} with hash {:?}",
-                read_count,
-                stored_hash
-            );
-            map.insert(stored_hash, read_count);
+            if !buf.starts_with(&[0]) {
+                let stored_hash: BlockHash = BlockHash::from_slice(&buf[1..]).unwrap();
+
+                trace!(
+                    "reading hash from file at height: {:?} with hash {:?}",
+                    read_count,
+                    stored_hash
+                );
+
+                map.insert(stored_hash, tip_height);
+                tip_height += 1;
+            } else {
+                let stored_hash: BlockHash = BlockHash::from_slice(&buf[1..]).unwrap();
+
+                trace!(
+                    "hash marked as deleted at height: {:?} with hash {:?}",
+                    read_count,
+                    stored_hash
+                );
+
+                map.remove(&stored_hash).unwrap();
+                tip_height -= 1;
+            }
+
             read_count += 1;
         }
+
+        tip_height - 1
+    }
+
+    fn create_add_entry(block_hash: BlockHash) -> [u8; 33] {
+        let hash_attribute: &[u8] = &[1];
+        let block_hash = block_hash.to_byte_array();
+        
+        let mut block_hash_entry = [0u8; 33];
+        block_hash_entry[..1].copy_from_slice(hash_attribute);
+        block_hash_entry[1..].copy_from_slice(&block_hash);
+
+        block_hash_entry
+    }
+
+    fn create_remove_entry(block_hash: BlockHash) -> [u8; 33] {
+        let hash_attribute: &[u8] = &[0];
+        let mut block_hash_entry = [0u8; 33];
+
+        block_hash_entry[..1].copy_from_slice(hash_attribute);
+        block_hash_entry[1..].copy_from_slice(&block_hash.to_byte_array());
+
+        block_hash_entry
     }
 
     pub fn insert_and_store(&mut self, block_hash: BlockHash, height: u32) {
-        if let Entry::Vacant(entry) = self.map.entry(block_hash) {
-            entry.insert(height);
-            self.file.write_all(&block_hash.to_byte_array()).unwrap()
+        while height <= self.tip_height {
+            let stored_hash = self.get_hash_by_height(self.tip_height).unwrap();
+            self.map.remove(&stored_hash).unwrap();
+            let block_hash_entry = Self::create_remove_entry(stored_hash);
+     
+            self.file.write_all(&block_hash_entry).unwrap();
+            self.tip_height -= 1;
         }
+
+        let _ = self.map.insert(block_hash, height);
+        let block_hash_entry = Self::create_add_entry(block_hash);
+
+        self.tip_height += 1;
+
+        self.file.write_all(&block_hash_entry).unwrap();
     }
 
     pub fn contains_hash(&mut self, block_hash: &BlockHash) -> bool {
@@ -134,10 +200,18 @@ impl HashTracker {
 mod tests {
     use super::*;
 
+    use bitcoin::hashes::sha256d;
+
     fn new_tracker() -> HashTracker {
         let dir = tempfile::tempdir().unwrap();
         let hash_path = dir.path().join("hashes_file");
         HashTracker::new(&hash_path)
+    }
+
+    fn hash(array: [u8; 32]) -> sha256d::Hash { sha256d::Hash::from_byte_array(array) }
+
+    fn block_hash(height: u32) -> BlockHash {
+        BlockHash::from_byte_array(hash([height as u8; 32]).to_byte_array())
     }
 
     #[test]
@@ -168,13 +242,13 @@ mod tests {
     #[test]
     fn insert_and_store() {
         let mut tracker = new_tracker();
-        let next_hash_str = "00000086d6b2636cb2a392d45edc4ec544a10024d30141c9adf4bfd9de533b53";
-        let next_hash: BlockHash = next_hash_str.parse().unwrap();
-        tracker.insert_and_store(next_hash, 1);
-        assert_eq!((1, next_hash), tracker.last_hash());
+        let orphan_hash: BlockHash = block_hash(0);
+        tracker.insert_and_store(orphan_hash, 1);
+        assert_eq!((1, orphan_hash), tracker.last_hash());
 
-        tracker.insert_and_store(next_hash, 2);
-        assert_eq!((1, next_hash), tracker.last_hash());
+        let non_orphan_hash: BlockHash = block_hash(1);
+        tracker.insert_and_store(non_orphan_hash, 1);
+        assert_eq!((1, non_orphan_hash), tracker.last_hash());
     }
 
     #[test]
