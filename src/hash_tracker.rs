@@ -183,7 +183,7 @@ impl HashTracker {
         self.map.contains_key(block_hash)
     }
 
-    pub fn last_hash(&mut self) -> (u32, BlockHash) {
+    pub fn get_tip(&mut self) -> (u32, BlockHash) {
         let mut stored_hashes: Vec<_> = self.map.iter().collect();
         stored_hashes.sort_by(|a, b| b.1.cmp(a.1));
         let height = stored_hashes[0].1;
@@ -234,7 +234,7 @@ mod tests {
     #[test]
     fn new() {
         let mut tracker = new_tracker();
-        let (height, hash) = tracker.last_hash();
+        let (height, hash) = tracker.get_tip();
         assert_eq!(height, 0);
         assert_eq!(hash, GENESIS_BLOCKHASH.parse().unwrap());
     }
@@ -244,11 +244,11 @@ mod tests {
         let mut tracker = new_tracker();
         let orphan_hash: BlockHash = block_hash(0);
         tracker.insert_and_store(orphan_hash, 1);
-        assert_eq!((1, orphan_hash), tracker.last_hash());
+        assert_eq!((1, orphan_hash), tracker.get_tip());
 
         let non_orphan_hash: BlockHash = block_hash(1);
         tracker.insert_and_store(non_orphan_hash, 1);
-        assert_eq!((1, non_orphan_hash), tracker.last_hash());
+        assert_eq!((1, non_orphan_hash), tracker.get_tip());
     }
 
     #[test]
