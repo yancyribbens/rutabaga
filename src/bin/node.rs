@@ -241,10 +241,10 @@ async fn connect(
                         if recieved_version_msg {
                             info!("peer sent Verack");
 
-                            let (height, hash) = hash_tracker.last_hash();
+                            let (height, hash) = hash_tracker.get_tip();
                             info!("send block height {} {:?} to peer", height, hash);
 
-                            let (height, _) = hash_tracker.last_hash();
+                            let (height, _) = hash_tracker.get_tip();
                             let locator_hashes: BlockLocator = hash_tracker.build_locator(height);
                             let msg = build_headers_request(locator_hashes);
 
