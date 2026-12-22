@@ -399,6 +399,12 @@ mod tests {
     use std::net::TcpListener;
     use std::thread;
     use tempfile::NamedTempFile;
+    use bitcoin::block::Header;
+
+    use bitcoin::blockdata::block::{Block, TxMerkleNode, Version};
+    use bitcoin::pow::CompactTarget;
+
+    const GENESIS_BLOCKHASH: &str = "00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef6";
 
     fn files() -> (NamedTempFile, NamedTempFile, NamedTempFile) {
         let tracker_file = NamedTempFile::new().unwrap();
@@ -412,6 +418,12 @@ mod tests {
 
     fn create_block_hash(height: u32) -> BlockHash {
         BlockHash::from_byte_array(hash([height as u8; 32]).to_byte_array())
+    }
+
+    pub fn get_transaction(file: &str) -> bitcoin::Transaction {
+        let file = format!("tests/transaction_{file}.bin");
+        let tx_data = fs::read(file).unwrap();
+        Decodable::consensus_decode(&mut tx_data.as_slice()).unwrap()
     }
 
     #[tokio::test]
@@ -664,5 +676,57 @@ mod tests {
         let non_orphan_hash = "240e8d0a18af05060f7a2ad6c70c4ac97f7b997a256a5949281d863963b7e4d7";
         let non_orphan_block_hash: BlockHash = non_orphan_hash.parse().unwrap();
         assert_eq!(tracker.get_hash_by_height(1).unwrap(), non_orphan_block_hash);
+    }
+
+    fn create_secound_block(txdata: Vec<bitcoin::Transaction>) -> Block {
+        // the first header - note that the genesis block hash is the prev_blockhash.
+        let genesis_block_hash: BlockHash = GENESIS_BLOCKHASH.parse().unwrap();
+        let first_header = Header {
+            version: Version::TWO,
+            prev_blockhash: genesis_block_hash,
+            merkle_root: TxMerkleNode::all_zeros(),
+            time: 0,
+            bits: CompactTarget::default(),
+            nonce: 0,
+        };
+
+        bitcoin::Block {
+            header: first_header,
+            txdata
+        }
+    }
+
+    #[tokio::test]
+    async fn parse_block_outs() {
+        let (tracker_file, outs_file, spent_file) = files();
+
+        let tx_2462 = get_transaction("2462");
+        let tx_8926 = get_transaction("8926");
+
+        // the first tx is skipped as coin-base.
+        let txdata = vec![tx_2462, tx_8926.clone()];
+        let block = create_secound_block(txdata);
+
+        let (socket, handle) = phantom_node::defined_block_handler(block);
+
+        // set ownership of wallet to be the owner of the second output.
+        let spend_script = tx_8926.output[1].script_pubkey.clone();
+
+        let _result = connect(
+            Network::Signet,
+            socket,
+            &spend_script,
+            outs_file.path(),
+            spent_file.path(),
+            tracker_file.path()
+        ).await;
+
+        assert!(handle.join().is_ok());
+
+        let mut outs = OutsFile::new(outs_file.path()); 
+        assert!(outs.len() == 1);
+
+        let (_, ref tx_out) = outs.read()[0];
+        assert_eq!(tx_out.value.to_sat(), 1_000);
     }
 }
