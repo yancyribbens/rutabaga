@@ -168,6 +168,7 @@ async fn connect(
 
                             // check if any of the outpoints are spent
                             let spent_outs = outpoint_grep(outs_file.read(), block);
+
                             spent_file.append_entries(spent_outs);
                         } else {
                             debug!(
@@ -705,7 +706,7 @@ mod tests {
 
         // the first tx is skipped as coin-base.
         let txdata = vec![tx_2462, tx_8926.clone()];
-        let block = create_secound_block(txdata);
+        let block = vec![create_secound_block(txdata)];
 
         let (socket, handle) = phantom_node::defined_block_handler(block);
 
@@ -728,5 +729,78 @@ mod tests {
 
         let (_, ref tx_out) = outs.read()[0];
         assert_eq!(tx_out.value.to_sat(), 1_000);
+    }
+
+    #[tokio::test]
+    async fn parse_block_spends() {
+        let (tracker_file, outs_file, spent_file) = files();
+
+        let tx_2462 = get_transaction("2462");
+        let tx_8926 = get_transaction("8926");
+
+        let pubkey = tx_8926.output[1].script_pubkey.clone();
+
+        let previous_output = OutPoint {
+            txid: tx_8926.compute_txid(),
+            vout: 1,
+        };
+
+        let tx_in = bitcoin::TxIn {
+            previous_output,
+            script_sig: pubkey.clone(),
+            sequence: bitcoin::Sequence::ENABLE_RBF_NO_LOCKTIME,
+            witness: bitcoin::Witness::default(),
+        };
+
+        let spend_tx = bitcoin::Transaction {
+            version: bitcoin::transaction::Version::TWO,
+            lock_time: bitcoin::absolute::LockTime::ZERO,
+            input: vec![tx_in],
+            output: vec![]
+        };
+
+        // the first tx is skipped as coin-base.
+        let txdata = vec![tx_2462.clone(), tx_8926.clone()];
+        let secound_block = create_secound_block(txdata.clone());
+
+        let next_header = Header {
+            version: Version::TWO,
+            prev_blockhash: secound_block.block_hash(),
+            merkle_root: TxMerkleNode::all_zeros(),
+            time: 0,
+            bits: CompactTarget::default(),
+            nonce: 0,
+        };
+
+        let next_block = bitcoin::Block {
+            header: next_header,
+            txdata: vec![tx_2462.clone(), spend_tx]
+        };
+        
+        let blocks = vec![secound_block, next_block];
+
+        let (socket, handle) = phantom_node::defined_block_handler(blocks);
+
+        let _result = connect(
+            Network::Signet,
+            socket,
+            &pubkey,
+            outs_file.path(),
+            spent_file.path(),
+            tracker_file.path()
+        ).await;
+
+        assert!(handle.join().is_ok());
+
+        let mut outs = OutsFile::new(outs_file.path()); 
+        assert!(outs.len() == 1);
+        let (_, ref tx_out) = outs.read()[0];
+        assert_eq!(tx_out.value.to_sat(), 1_000);
+
+        let mut spent = SpentFile::new(spent_file.path()); 
+        assert!(spent.len() == 1);
+        let outpoint = spent.read()[0];
+        assert_eq!(outpoint.vout, 1);
+        assert_eq!(outpoint.txid, tx_8926.compute_txid());
     }
 }
