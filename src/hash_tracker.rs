@@ -20,6 +20,8 @@ use bitcoin::BlockHash;
 use bitcoin::p2p::message_blockdata::LocatableBlocks;
 use log::{debug, info, trace};
 
+use crate::file_entry::hash_tracker;
+
 const GENESIS_BLOCKHASH: &str = "00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef6";
 
 /// Error types returned during the selection process when no match is found.
@@ -141,43 +143,19 @@ impl HashTracker {
         tip_height - 1
     }
 
-    fn create_add_entry(block_hash: BlockHash) -> [u8; 33] {
-        let modifier: &[u8] = Modifier::Add.into();
-        let block_hash = block_hash.to_byte_array();
-        
-        let mut block_hash_entry = [0u8; 33];
-        block_hash_entry[..1].copy_from_slice(modifier);
-        block_hash_entry[1..].copy_from_slice(&block_hash);
-
-        block_hash_entry
-    }
-
-    fn create_remove_entry(block_hash: BlockHash) -> [u8; 33] {
-        let modifier: &[u8] = Modifier::Remove.into();
-        let mut block_hash_entry = [0u8; 33];
-
-        block_hash_entry[..1].copy_from_slice(modifier);
-        block_hash_entry[1..].copy_from_slice(&block_hash.to_byte_array());
-
-        block_hash_entry
-    }
-
     pub fn insert_and_store(&mut self, block_hash: BlockHash, height: u32) {
         while height <= self.tip_height {
             let stored_hash = self.get_hash_by_height(self.tip_height).unwrap();
             self.map.remove(&stored_hash).unwrap();
-            let block_hash_entry = Self::create_remove_entry(stored_hash);
-     
-            self.file.write_all(&block_hash_entry).unwrap();
+            let entry = hash_tracker::Entry { modifier: Modifier::Remove, block_hash: stored_hash };
+            self.file.write_all(&entry.into_array()).unwrap();
             self.tip_height -= 1;
         }
 
         let _ = self.map.insert(block_hash, height);
-        let block_hash_entry = Self::create_add_entry(block_hash);
-
+        let entry = hash_tracker::Entry { modifier: Modifier::Add, block_hash };
+        self.file.write_all(&entry.into_array()).unwrap();
         self.tip_height += 1;
-
-        self.file.write_all(&block_hash_entry).unwrap();
     }
 
     pub fn contains_hash(&mut self, block_hash: &BlockHash) -> bool {
