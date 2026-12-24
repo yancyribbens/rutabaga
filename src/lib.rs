@@ -1,6 +1,7 @@
 pub mod hash_tracker;
 pub mod outs_file;
 pub mod spent_file;
+pub mod record_modifier;
 
 #[cfg(test)]
 mod tests {
