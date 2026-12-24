@@ -10,6 +10,7 @@
 //! loads and acts as a working memory, since hashmaps are fast to index into and find duplicates.
 
 use std::collections::HashMap;
+use crate::record_modifier::Modifier;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::Path;
@@ -90,12 +91,12 @@ impl HashTracker {
     }
 
     fn write_genesis_hash(file: &mut File, map: &mut HashMap<BlockHash, u32>) {
-        let hash_attribute: &[u8] = &[1];
+        let modifier: &[u8] = Modifier::Add.into();
         let genesis_block_hash: BlockHash = GENESIS_BLOCKHASH.parse().unwrap();
         let block_hash = genesis_block_hash.to_byte_array();
  
         let mut block_hash_entry = [0u8; 33];
-        block_hash_entry[..1].copy_from_slice(hash_attribute);
+        block_hash_entry[..1].copy_from_slice(modifier);
         block_hash_entry[1..].copy_from_slice(&block_hash);
  
         file.write_all(&block_hash_entry).unwrap();
@@ -141,21 +142,21 @@ impl HashTracker {
     }
 
     fn create_add_entry(block_hash: BlockHash) -> [u8; 33] {
-        let hash_attribute: &[u8] = &[1];
+        let modifier: &[u8] = Modifier::Add.into();
         let block_hash = block_hash.to_byte_array();
         
         let mut block_hash_entry = [0u8; 33];
-        block_hash_entry[..1].copy_from_slice(hash_attribute);
+        block_hash_entry[..1].copy_from_slice(modifier);
         block_hash_entry[1..].copy_from_slice(&block_hash);
 
         block_hash_entry
     }
 
     fn create_remove_entry(block_hash: BlockHash) -> [u8; 33] {
-        let hash_attribute: &[u8] = &[0];
+        let modifier: &[u8] = Modifier::Remove.into();
         let mut block_hash_entry = [0u8; 33];
 
-        block_hash_entry[..1].copy_from_slice(hash_attribute);
+        block_hash_entry[..1].copy_from_slice(modifier);
         block_hash_entry[1..].copy_from_slice(&block_hash.to_byte_array());
 
         block_hash_entry
