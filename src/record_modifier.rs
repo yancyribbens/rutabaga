@@ -1,3 +1,11 @@
+//! # RecordModifier
+//!
+//! A RecordModifier is a flag written alongside an entry to indicate how the
+//! entry is handled.  Since a blockchain can have orphan blocks, it's
+//! Sometimes required to "undo" an entry.  In which case, the modifier for
+//! the entry written is Remove.  Most of the time however, when a piece of
+//! data is encountered that is to be written, the Add modifier is used.
+
 pub enum Modifier {
     Add,
     Remove
