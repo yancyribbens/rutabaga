@@ -21,14 +21,6 @@ pub struct OutsFile {
 }
 
 impl OutsFile {
-    // entry size:
-    //  OutPoint { tx_id,: 32 bytes, vout: 4 bytes }
-    //  TxOut { value: 8 bytes, script_pukey: 34 bytes }
-    //
-    // memory layout:
-    //  [32 bytes, 4 bytes, 8 bytes, 34 bytes] -> 78 bytes
-    const ENTRY_SIZE: usize = 32 + 4 + 8 + 34;
-
     pub fn new(path: &Path) -> Self {
         debug!("Loading OutsFile {:?}", path);
         let file =
@@ -46,7 +38,7 @@ impl OutsFile {
 
     // read a list of entries from file
     pub fn read(&mut self) -> Vec<(OutPoint, TxOut)> {
-        let mut buf = [0; Self::ENTRY_SIZE];
+        let mut buf = [0; outs::Entry::SIZE];
         // reset file pointer so we know its reading from start
         self.file.rewind().unwrap();
 
