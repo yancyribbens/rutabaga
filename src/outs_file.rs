@@ -122,6 +122,8 @@ impl OutsFile {
         bitcoin::TxOut { value, script_pubkey }
     }
 
+    //fn read_entry(bytes: &[u8]) -> (OutPoint, TxOut) {}
+
     // Read an entry from storage
     //
     // read:
