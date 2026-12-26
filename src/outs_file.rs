@@ -12,6 +12,10 @@ use std::path::Path;
 use std::fs::File;
 use std::io::prelude::*;
 
+use crate::file_entry::outs_entry;
+
+use bitcoin::consensus::encode::{deserialize, serialize};
+
 use log::{debug, info};
 
 pub struct OutsFile {
@@ -19,14 +23,6 @@ pub struct OutsFile {
 }
 
 impl OutsFile {
-    // entry size:
-    //  OutPoint { tx_id,: 32 bytes, vout: 4 bytes }
-    //  TxOut { value: 8 bytes, script_pukey: 34 bytes }
-    //
-    // memory layout:
-    //  [32 bytes, 4 bytes, 8 bytes, 34 bytes] -> 78 bytes
-    const ENTRY_SIZE: usize = 32 + 4 + 8 + 34;
-
     pub fn new(path: &Path) -> Self {
         debug!("Loading OutsFile {:?}", path);
         let file =
@@ -44,7 +40,7 @@ impl OutsFile {
 
     // read a list of entries from file
     pub fn read(&mut self) -> Vec<(OutPoint, TxOut)> {
-        let mut buf = [0; Self::ENTRY_SIZE];
+        let mut buf = [0; outs_entry::Entry::SIZE];
         // reset file pointer so we know its reading from start
         self.file.rewind().unwrap();
 
@@ -76,20 +72,8 @@ impl OutsFile {
     // memory layout:
     //  [32 bytes, 4 bytes, 8 bytes, 34 bytes] -> 78 bytes
     pub fn write_entry(&mut self, outpoint: OutPoint, output: TxOut) {
-        let tx_id = outpoint.txid.to_byte_array();
-        let vout = outpoint.vout.to_le_bytes();
-        let value = output.value.to_sat().to_le_bytes();
-        let script_bytes = output.script_pubkey.to_bytes();
-
-        assert_eq!(script_bytes.len(), 34);
-
-        let mut buf = [0; Self::ENTRY_SIZE];
-        buf[0..32].copy_from_slice(&tx_id);
-        buf[32..32 + 4].copy_from_slice(&vout);
-        buf[36..36 + 8].copy_from_slice(&value);
-        buf[44..].copy_from_slice(&script_bytes);
-
-        self.file.write_all(&buf).unwrap()
+        let entry = outs_entry::Entry { outpoint, output };
+        self.file.write_all(&entry.into_array()).unwrap()
     }
 
     // append a list of entries to file
@@ -113,15 +97,9 @@ impl OutsFile {
     // read:
     //  OutPoint { tx_id,: 32 bytes, vout: 4 bytes }
     fn read_outpoint(bytes: &[u8]) -> OutPoint {
-        let mut txid = [0; 32];
-        txid.copy_from_slice(&bytes[0..32]);
-        let txid = bitcoin::Txid::from_byte_array(txid);
-
-        let mut index_bytes = [0; 4];
-        index_bytes.copy_from_slice(&bytes[32..32 + 4]);
-        let index = u32::from_le_bytes(index_bytes);
-
-        bitcoin::OutPoint::new(txid, index)
+        let mut buff = [0; 36];
+        buff.copy_from_slice(&bytes[0..36]);
+        deserialize(&buff).unwrap()
     }
 
     // read:
@@ -139,6 +117,12 @@ impl OutsFile {
 
         bitcoin::TxOut { value, script_pubkey }
     }
+
+    //fn read_tx_out(bytes: &[u8]) -> TxOut {
+        //let mut buff = [0; 42];
+        //buff.copy_from_slice(&bytes[0..42]);
+        //deserialize(&buff).unwrap()
+    //}
 
     // Read an entry from storage
     //
