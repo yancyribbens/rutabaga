@@ -12,6 +12,8 @@ use std::path::Path;
 use std::fs::File;
 use std::io::prelude::*;
 
+use crate::file_entry::outs;
+
 use log::{debug, info};
 
 pub struct OutsFile {
@@ -76,20 +78,8 @@ impl OutsFile {
     // memory layout:
     //  [32 bytes, 4 bytes, 8 bytes, 34 bytes] -> 78 bytes
     pub fn write_entry(&mut self, outpoint: OutPoint, output: TxOut) {
-        let tx_id = outpoint.txid.to_byte_array();
-        let vout = outpoint.vout.to_le_bytes();
-        let value = output.value.to_sat().to_le_bytes();
-        let script_bytes = output.script_pubkey.to_bytes();
-
-        assert_eq!(script_bytes.len(), 34);
-
-        let mut buf = [0; Self::ENTRY_SIZE];
-        buf[0..32].copy_from_slice(&tx_id);
-        buf[32..32 + 4].copy_from_slice(&vout);
-        buf[36..36 + 8].copy_from_slice(&value);
-        buf[44..].copy_from_slice(&script_bytes);
-
-        self.file.write_all(&buf).unwrap()
+        let entry = outs::Entry { outpoint, output };
+        self.file.write_all(&entry.into_array()).unwrap()
     }
 
     // append a list of entries to file
