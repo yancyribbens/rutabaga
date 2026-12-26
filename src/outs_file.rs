@@ -14,6 +14,8 @@ use std::io::prelude::*;
 
 use crate::file_entry::outs;
 
+use bitcoin::consensus::encode::{deserialize, serialize};
+
 use log::{debug, info};
 
 pub struct OutsFile {
@@ -94,16 +96,22 @@ impl OutsFile {
 
     // read:
     //  OutPoint { tx_id,: 32 bytes, vout: 4 bytes }
+    //fn read_outpoint(bytes: &[u8]) -> OutPoint {
+        //let mut txid = [0; 32];
+        //txid.copy_from_slice(&bytes[0..32]);
+        //let txid = bitcoin::Txid::from_byte_array(txid);
+
+        //let mut index_bytes = [0; 4];
+        //index_bytes.copy_from_slice(&bytes[32..32 + 4]);
+        //let index = u32::from_le_bytes(index_bytes);
+
+        //bitcoin::OutPoint::new(txid, index)
+    //}
+
     fn read_outpoint(bytes: &[u8]) -> OutPoint {
-        let mut txid = [0; 32];
-        txid.copy_from_slice(&bytes[0..32]);
-        let txid = bitcoin::Txid::from_byte_array(txid);
-
-        let mut index_bytes = [0; 4];
-        index_bytes.copy_from_slice(&bytes[32..32 + 4]);
-        let index = u32::from_le_bytes(index_bytes);
-
-        bitcoin::OutPoint::new(txid, index)
+        let mut buff = [0; 36];
+        buff.copy_from_slice(&bytes[0..36]);
+        deserialize(&buff).unwrap()
     }
 
     // read:
@@ -122,7 +130,11 @@ impl OutsFile {
         bitcoin::TxOut { value, script_pubkey }
     }
 
-    //fn read_entry(bytes: &[u8]) -> (OutPoint, TxOut) {}
+    //fn read_tx_out(bytes: &[u8]) -> TxOut {
+        //let mut buff = [0; 42];
+        //buff.copy_from_slice(&bytes[0..42]);
+        //deserialize(&buff).unwrap()
+    //}
 
     // Read an entry from storage
     //
