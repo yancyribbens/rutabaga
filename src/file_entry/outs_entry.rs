@@ -12,6 +12,17 @@
 use bitcoin::hashes::Hash;
 use bitcoin::{OutPoint, TxOut};
 
+use bitcoin::encoding::{encode_to_writer, decode_from_read};
+use bitcoin::encoding;
+
+type OutsInnerDecoder = encoding::Decoder2<
+    bitcoin::transaction::OutPointDecoder,
+    bitcoin::transaction::TxOutDecoder,
+>;
+
+/// The Decoder for [`Outs`].
+pub struct OutsDecoder(OutsInnerDecoder);
+
 pub(crate) struct Entry {
     pub(crate) outpoint: OutPoint,  
     pub(crate) output: TxOut
