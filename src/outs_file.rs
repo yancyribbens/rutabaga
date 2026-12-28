@@ -5,7 +5,6 @@
 //! to spend it.
 
 use bitcoin::{OutPoint, TxOut};
-use std::io::Write;
 use std::path::Path;
 
 use std::fs::File;
@@ -13,7 +12,7 @@ use std::io::prelude::*;
 
 use crate::file_entry::outs_entry;
 
-use bitcoin::encoding::decode_from_read;
+use bitcoin::encoding::{encode_to_writer, decode_from_read};
 
 use std::io::BufReader;
 
@@ -41,7 +40,7 @@ impl OutsFile {
 
     // read a list of entries from file
     pub fn read(&mut self) -> Vec<(OutPoint, TxOut)> {
-        let mut buf = [0; outs_entry::Entry::SIZE];
+        let mut buf = [0; outs_entry::Entry::SIZE + 1];
         // reset file pointer so we know its reading from start
         self.file.rewind().unwrap();
 
@@ -68,13 +67,13 @@ impl OutsFile {
     //
     // store:
     //  OutPoint { tx_id,: 32 bytes, vout: 4 bytes }
-    //  TxOut { value: 8 bytes, script_pukey: 34 bytes }
+    //  TxOut { value: 8 bytes, compact_size: 1 byte, script_pukey: 34 bytes }
     //
     // memory layout:
-    //  [32 bytes, 4 bytes, 8 bytes, 34 bytes] -> 78 bytes
+    //  [32 bytes, 4 bytes, 8 bytes, 1 byte, 34 bytes] -> 79 bytes
     pub fn write_entry(&mut self, outpoint: OutPoint, output: TxOut) {
-        let entry = outs_entry::Entry { outpoint, output };
-        self.file.write_all(&entry.into_array()).unwrap()
+        encode_to_writer(&outpoint, &self.file).unwrap();
+        encode_to_writer(&output, &self.file).unwrap();
     }
 
     // append a list of entries to file
@@ -105,11 +104,7 @@ impl OutsFile {
     // read:
     //  TxOut { value: 8 bytes, script_pukey: 34 bytes }
     fn read_tx_out(bytes: &[u8]) -> TxOut {
-        let mut consensus_encode = [0; 43]; // 8 + 1 + 42
-        consensus_encode[0..8].copy_from_slice(&bytes[0..8]);
-        consensus_encode[8..9].copy_from_slice(&[34]);
-        consensus_encode[9..].copy_from_slice(&bytes[8..]);
-        let mut buf = BufReader::new(consensus_encode.as_slice());
+        let mut buf = BufReader::new(bytes);
         decode_from_read::<TxOut, _>(&mut buf).unwrap()
     }
 
