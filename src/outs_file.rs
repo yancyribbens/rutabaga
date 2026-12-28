@@ -13,7 +13,6 @@ use std::io::prelude::*;
 use crate::file_entry::outs_entry;
 
 use bitcoin::encoding::{encode_to_writer, decode_from_read};
-
 use std::io::BufReader;
 
 use log::{debug, info};
@@ -40,7 +39,7 @@ impl OutsFile {
 
     // read a list of entries from file
     pub fn read(&mut self) -> Vec<(OutPoint, TxOut)> {
-        let mut buf = [0; outs_entry::Entry::SIZE + 1];
+        let mut buf = [0; 79];
         // reset file pointer so we know its reading from start
         self.file.rewind().unwrap();
 
