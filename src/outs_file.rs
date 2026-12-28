@@ -146,6 +146,7 @@ mod tests {
     use tempfile;
 
     use crate::tests::get_transaction;
+    use bitcoin::hashes::Hash;
 
     #[test]
     fn read_tx() {

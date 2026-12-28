@@ -40,10 +40,6 @@ impl Entry {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    use bitcoin::hashes::sha256d;
-
     #[test]
     fn into_array_trait() {
     }
