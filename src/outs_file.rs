@@ -105,24 +105,13 @@ impl OutsFile {
     // read:
     //  TxOut { value: 8 bytes, script_pukey: 34 bytes }
     fn read_tx_out(bytes: &[u8]) -> TxOut {
-        let mut value_bytes = [0; 8];
-        value_bytes.copy_from_slice(&bytes[0..8]);
-        let value = i64::from_le_bytes(value_bytes);
-        let signed_amount = bitcoin::SignedAmount::from_sat(value);
-        let value = signed_amount.to_unsigned().unwrap();
-
-        let mut script_bytes = [0; 34];
-        script_bytes.copy_from_slice(&bytes[8..8 + 34]);
-        let script_pubkey = bitcoin::ScriptBuf::from_bytes(script_bytes.to_vec());
-
-        bitcoin::TxOut { value, script_pubkey }
+        let mut consensus_encode = [0; 43]; // 8 + 1 + 42
+        consensus_encode[0..8].copy_from_slice(&bytes[0..8]);
+        consensus_encode[8..9].copy_from_slice(&[34]);
+        consensus_encode[9..].copy_from_slice(&bytes[8..]);
+        let mut buf = BufReader::new(consensus_encode.as_slice());
+        decode_from_read::<TxOut, _>(&mut buf).unwrap()
     }
-
-    //fn read_tx_out(bytes: &[u8]) -> TxOut {
-        //let mut buff = [0; 42];
-        //buff.copy_from_slice(&bytes[0..42]);
-        //deserialize(&buff).unwrap()
-    //}
 
     // Read an entry from storage
     //
@@ -168,6 +157,10 @@ mod tests {
 
         let out = &outs[0];
         let (outpoint, output) = out;
+
+        // let tx_out = tx_2462.output.first().unwrap();
+        // let v = encode_to_vec::<TxOut>(tx_out);
+
         assert_eq!(outpoint.txid.to_byte_array(), tx_2462.compute_txid().to_byte_array());
         assert_eq!(outpoint.vout, 0);
         assert_eq!(output.value, tx_2462.output.first().unwrap().value);
