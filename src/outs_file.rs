@@ -94,20 +94,6 @@ impl OutsFile {
         }
     }
 
-    // read:
-    //  OutPoint { tx_id,: 32 bytes, vout: 4 bytes }
-    fn read_outpoint(bytes: &[u8]) -> OutPoint {
-        let mut buf = BufReader::new(bytes);
-        decode_from_read::<OutPoint, _>(&mut buf).unwrap()
-    }
-
-    // read:
-    //  TxOut { value: 8 bytes, script_pukey: 34 bytes }
-    fn read_tx_out(bytes: &[u8]) -> TxOut {
-        let mut buf = BufReader::new(bytes);
-        decode_from_read::<TxOut, _>(&mut buf).unwrap()
-    }
-
     // Read an entry from storage
     //
     // read:
@@ -117,8 +103,9 @@ impl OutsFile {
     // memory layout:
     //  [32 bytes, 4 bytes, 8 bytes, 34 bytes] -> 78 bytes
     fn read_outs(bytes: &[u8]) -> (OutPoint, TxOut) {
-        let outpoint = Self::read_outpoint(bytes);
-        let tx_out = Self::read_tx_out(&bytes[36..]);
+        let mut buf = BufReader::new(bytes);
+        let outpoint = decode_from_read::<OutPoint, _>(&mut buf).unwrap();
+        let tx_out = decode_from_read::<TxOut, _>(&mut buf).unwrap();
         (outpoint, tx_out)
     }
 }
