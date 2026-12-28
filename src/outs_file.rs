@@ -15,6 +15,9 @@ use std::io::prelude::*;
 use crate::file_entry::outs_entry;
 
 use bitcoin::consensus::encode::{deserialize, serialize};
+use bitcoin::encoding::decode_from_read;
+
+use std::io::BufReader;
 
 use log::{debug, info};
 
@@ -97,9 +100,8 @@ impl OutsFile {
     // read:
     //  OutPoint { tx_id,: 32 bytes, vout: 4 bytes }
     fn read_outpoint(bytes: &[u8]) -> OutPoint {
-        let mut buff = [0; 36];
-        buff.copy_from_slice(&bytes[0..36]);
-        deserialize(&buff).unwrap()
+        let mut buf = BufReader::new(bytes);
+        decode_from_read::<OutPoint, _>(&mut buf).unwrap()
     }
 
     // read:
