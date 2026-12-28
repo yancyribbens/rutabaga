@@ -4,7 +4,6 @@
 //! Each Output and OutPoint tracks a received amount of Bitcoin and the conditions
 //! to spend it.
 
-use bitcoin::hashes::Hash;
 use bitcoin::{OutPoint, TxOut};
 use std::io::Write;
 use std::path::Path;
@@ -14,7 +13,6 @@ use std::io::prelude::*;
 
 use crate::file_entry::outs_entry;
 
-use bitcoin::consensus::encode::{deserialize, serialize};
 use bitcoin::encoding::decode_from_read;
 
 use std::io::BufReader;

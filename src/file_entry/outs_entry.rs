@@ -9,11 +9,8 @@
 //! memory layout:
 //!  [32 bytes, 4 bytes, 8 bytes, 34 bytes] -> 78 bytes
 
-use crate::record_modifier::Modifier;
 use bitcoin::hashes::Hash;
 use bitcoin::{OutPoint, TxOut};
-use bitcoin::consensus::{encode, Decodable};
-use bitcoin::consensus::encode::{deserialize, serialize};
 
 pub(crate) struct Entry {
     pub(crate) outpoint: OutPoint,  
