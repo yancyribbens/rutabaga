@@ -69,35 +69,3 @@ encoding::encoder_newtype! {
         bitcoin::transaction::TxOutEncoder<'e>,
     >);
 }
-
-//impl Entry {
-    //pub(crate) const SIZE: usize = 32 + 4 + 8 + 34;
-
-    //pub(crate) fn into_array(self) -> [u8; Self::SIZE] {
-        //let tx_id = self.outpoint.txid.to_byte_array();
-        //let vout = self.outpoint.vout.to_le_bytes();
-        //let value = self.output.value.to_sat().to_le_bytes();
-        //let script_bytes = self.output.script_pubkey.to_bytes();
-
-        //assert_eq!(script_bytes.len(), 34);
-
-        //let mut buf = [0; Self::SIZE];
-        //buf[0..32].copy_from_slice(&tx_id);
-        //buf[32..32 + 4].copy_from_slice(&vout);
-        //buf[36..36 + 8].copy_from_slice(&value);
-        //buf[44..].copy_from_slice(&script_bytes);
-
-        //buf
-    //}
-//}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn into_array_trait() {
-    }
-
-    #[test]
-    fn into_array() {
-    }
-}
