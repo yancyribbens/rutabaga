@@ -12,7 +12,8 @@ use std::io::prelude::*;
 
 use crate::file_entry::outs_entry;
 
-use bitcoin::encoding::{encode_to_writer, decode_from_read};
+use bitcoin::encoding::{encode_to_writer, decode_from_read, Decode};
+use bitcoin::encoding::error::ReadError;
 use std::io::BufReader;
 
 use log::{debug, info};
@@ -31,23 +32,25 @@ impl OutsFile {
         Self { file }
     }
 
-    pub fn len(&mut self) -> usize {
-        self.read().len()
+    pub fn len<T: Decode>(&mut self) -> usize {
+        self.read::<T>().len()
     }
 
-    pub fn is_empty(&mut self) -> bool {
-        self.read().len() == 0
+    pub fn is_empty<T: Decode>(&mut self) -> bool {
+        self.read::<T>().len() == 0
     }
 
     // read a list of entries from file
-    pub fn read(&mut self) -> Vec<Outs> {
-        let mut outs = vec![];
+    pub fn read<T: Decode>(&mut self) -> Vec<T> {
+        let mut outs: Vec<T> = vec![];
 
         self.file.rewind().unwrap();
         let read_stream = self.file.try_clone().unwrap();
         let mut reader = BufReader::new(read_stream);
         loop {
-            let read = decode_from_read::<Outs, _>(&mut reader); 
+            // TODO the ReadError can better describe if it was EoF.
+            // If EoF break normally, otherwise panic or error.
+            let read: Result<T, ReadError<_>> = decode_from_read::<T, _>(&mut reader); 
             match read {
                 Ok(out) => {
                     outs.push(out);
@@ -81,29 +84,14 @@ impl OutsFile {
     // append a list of entries to file
     pub fn append_entry(&mut self, outpoint: OutPoint, output: TxOut) {
         info!("write entry: {:?} {:?}", outpoint, output);
-        let stored_outs: Vec<_> = self.read().iter().map(|outs| (outs.outpoint, outs.output.clone())).collect();
+        let stored_outs: Vec<_> = self.read().iter().map(|outs: &Outs| (outs.outpoint, outs.output.clone())).collect();
         let duplicate = stored_outs.contains(&(outpoint, output.clone()));
 
         if !duplicate {
-        self.write_entry(outpoint, output);
+            self.write_entry(outpoint, output);
         } else {
             debug!("found duplicate, not recording");
         }
-    }
-
-    // Read an entry from storage
-    //
-    // read:
-    //  OutPoint { tx_id,: 32 bytes, vout: 4 bytes }
-    //  TxOut { value: 8 bytes, script_pukey: 34 bytes }
-    //
-    // memory layout:
-    //  [32 bytes, 4 bytes, 8 bytes, 34 bytes] -> 78 bytes
-    fn read_outs(bytes: &[u8]) -> (OutPoint, TxOut) {
-        let mut buf = BufReader::new(bytes);
-        let outpoint = decode_from_read::<OutPoint, _>(&mut buf).unwrap();
-        let tx_out = decode_from_read::<TxOut, _>(&mut buf).unwrap();
-        (outpoint, tx_out)
     }
 }
 
@@ -192,7 +180,7 @@ mod tests {
         let outs = outs_from_tx(&tx_2462);
         outs_file.append_entries(outs);
 
-        let outs = outs_file.read();
+        let outs: Vec<Outs> = outs_file.read();
         assert_eq!(outs.len(), 2);
     }
 }

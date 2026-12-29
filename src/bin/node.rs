@@ -172,8 +172,10 @@ async fn connect(
                             outs_file.append_entries(outs);
 
                             // check if any of the outpoints are spent
-                            let stored_outs: Vec<_> =
-                                outs_file.read().iter().map(|outs| (outs.outpoint, outs.output.clone())).collect();
+                            let stored_outs: Vec<_> = outs_file
+                                .read()
+                                .iter()
+                                .map(|outs: &Outs| (outs.outpoint, outs.output.clone())).collect();
                             let spent_outs = outpoint_grep(stored_outs, block);
 
                             spent_file.append_entries(spent_outs);
@@ -732,9 +734,9 @@ mod tests {
         assert!(handle.join().is_ok());
 
         let mut outs = OutsFile::new(outs_file.path()); 
-        assert!(outs.len() == 1);
+        assert!(outs.len::<Outs>() == 1);
 
-        let Outs { outpoint, ref output } = outs.read()[0];
+        let Outs { outpoint: _, ref output } = outs.read()[0];
         assert_eq!(output.value.to_sat(), 1_000);
     }
 
@@ -800,8 +802,8 @@ mod tests {
         assert!(handle.join().is_ok());
 
         let mut outs = OutsFile::new(outs_file.path()); 
-        assert!(outs.len() == 1);
-        let Outs { outpoint, ref output } = outs.read()[0];
+        assert!(outs.len::<Outs>() == 1);
+        let Outs { outpoint: _, ref output } = outs.read()[0];
         assert_eq!(output.value.to_sat(), 1_000);
 
         let mut spent = SpentFile::new(spent_file.path()); 

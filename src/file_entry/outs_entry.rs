@@ -9,10 +9,9 @@
 //! memory layout:
 //!  [32 bytes, 4 bytes, 8 bytes, 34 bytes] -> 78 bytes
 
-use bitcoin::hashes::Hash;
 use bitcoin::{OutPoint, TxOut};
 
-use bitcoin::encoding::{encode_to_writer, decode_from_read, Decode, Decoder};
+use bitcoin::encoding::Decode;
 use bitcoin::encoding;
 
 type OutsInnerDecoder = encoding::Decoder2<
