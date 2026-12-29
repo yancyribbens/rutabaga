@@ -125,6 +125,8 @@ async fn connect(
     let mut blockhash_queue = vec![];
     let mut decoding_fails: u64 = 0;
     if let Ok(mut stream) = TcpStream::connect(address) {
+        // TODO replace encode::serialize with encode_to_writer()
+        // bitcoin::encoding::encode_to_writer(&first_message, &stream).unwrap();
         let _ = stream.write_all(encode::serialize(&first_message).as_slice());
         info!("Sent version message");
 
@@ -133,6 +135,8 @@ async fn connect(
         let mut stream_reader = BufReader::new(read_stream);
 
         loop {
+            //TODO replace consensus_decode() with bitcoin::encoding::decode_from_read()
+            //let reply = encoding::decode_from_read::<V1NetworkMessage, _>(&mut stream_reader).unwrap();
             let reply = RawNetworkMessage::consensus_decode(&mut stream_reader);
 
             if let Ok(r) = reply {
