@@ -17,6 +17,8 @@ use std::io::BufReader;
 
 use log::{debug, info};
 
+use crate::outs_file::outs_entry::Outs;
+
 pub struct OutsFile {
     pub file: File,
 }
@@ -39,22 +41,18 @@ impl OutsFile {
 
     // read a list of entries from file
     pub fn read(&mut self) -> Vec<(OutPoint, TxOut)> {
-        let mut buf = [0; 79];
-        // reset file pointer so we know its reading from start
-        self.file.rewind().unwrap();
-
         let mut outs = vec![];
+
+        self.file.rewind().unwrap();
+        let read_stream = self.file.try_clone().unwrap();
+        let mut reader = BufReader::new(read_stream);
         loop {
-            match self.file.read_exact(&mut buf) {
-                Ok(_) => {
-                    let out = Self::read_outs(&buf);
-                    outs.push(out);
+            let read = decode_from_read::<Outs, _>(&mut reader); 
+            match read {
+                Ok(out) => {
+                    outs.push((out.outpoint, out.output));
                 }
-                Err(ref e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
-                    break;
-                }
-                Err(_e) => {
-                    // I/O error
+                Err(_) => {
                     break;
                 }
             }
@@ -87,7 +85,7 @@ impl OutsFile {
         let duplicate = stored_outs.contains(&(outpoint, output.clone()));
 
         if !duplicate {
-            self.write_entry(outpoint, output);
+        self.write_entry(outpoint, output);
         } else {
             debug!("found duplicate, not recording");
         }

@@ -12,7 +12,7 @@
 use bitcoin::hashes::Hash;
 use bitcoin::{OutPoint, TxOut};
 
-use bitcoin::encoding::{encode_to_writer, decode_from_read};
+use bitcoin::encoding::{encode_to_writer, decode_from_read, Decode, Decoder};
 use bitcoin::encoding;
 
 type OutsInnerDecoder = encoding::Decoder2<
@@ -21,10 +21,11 @@ type OutsInnerDecoder = encoding::Decoder2<
 >;
 
 /// The Decoder for [`Outs`].
+#[derive(Default)]
 pub struct OutsDecoder(OutsInnerDecoder);
 
 impl encoding::Decoder for OutsDecoder {
-    type Output = OutsEntry;
+    type Output = Outs;
     type Error = OutsDecoderError;
 
     #[inline]
@@ -35,18 +36,29 @@ impl encoding::Decoder for OutsDecoder {
     #[inline]
     fn end(self) -> Result<Self::Output, Self::Error> {
         let (outpoint, output) = self.0.end().map_err(OutsDecoderError)?;
-        Ok(OutsEntry  { outpoint, output })
+        Ok(Outs  { outpoint, output })
     }
 
     #[inline]
     fn read_limit(&self) -> usize { self.0.read_limit() }
 }
 
+impl Decode for Outs {
+    type Decoder = OutsDecoder;
+    fn decoder() -> Self::Decoder {
+        OutsDecoder(encoding::Decoder2::new(
+            bitcoin::transaction::OutPointDecoder::new(),
+            bitcoin::transaction::TxOutDecoder::new(),
+        ))
+    }
+}
+
 /// An error consensus decoding a [`AddressDecoderError`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutsDecoderError(<OutsInnerDecoder as encoding::Decoder>::Error);
 
-pub struct OutsEntry {
+#[derive(Debug)]
+pub struct Outs {
     pub(crate) outpoint: OutPoint,  
     pub(crate) output: TxOut
 }
