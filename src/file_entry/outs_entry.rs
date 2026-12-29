@@ -57,10 +57,10 @@ impl Decode for Outs {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutsDecoderError(<OutsInnerDecoder as encoding::Decoder>::Error);
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Outs {
-    pub(crate) outpoint: OutPoint,  
-    pub(crate) output: TxOut
+    pub outpoint: OutPoint,  
+    pub output: TxOut
 }
 
 //impl Entry {

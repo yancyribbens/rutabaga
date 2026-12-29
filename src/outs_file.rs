@@ -40,7 +40,7 @@ impl OutsFile {
     }
 
     // read a list of entries from file
-    pub fn read(&mut self) -> Vec<(OutPoint, TxOut)> {
+    pub fn read(&mut self) -> Vec<Outs> {
         let mut outs = vec![];
 
         self.file.rewind().unwrap();
@@ -50,7 +50,7 @@ impl OutsFile {
             let read = decode_from_read::<Outs, _>(&mut reader); 
             match read {
                 Ok(out) => {
-                    outs.push((out.outpoint, out.output));
+                    outs.push(out);
                 }
                 Err(_) => {
                     break;
@@ -81,7 +81,7 @@ impl OutsFile {
     // append a list of entries to file
     pub fn append_entry(&mut self, outpoint: OutPoint, output: TxOut) {
         info!("write entry: {:?} {:?}", outpoint, output);
-        let stored_outs = self.read();
+        let stored_outs: Vec<_> = self.read().iter().map(|outs| (outs.outpoint, outs.output.clone())).collect();
         let duplicate = stored_outs.contains(&(outpoint, output.clone()));
 
         if !duplicate {
@@ -135,7 +135,7 @@ mod tests {
         assert_eq!(outs.len(), 4);
 
         let out = &outs[0];
-        let (outpoint, output) = out;
+        let Outs { outpoint , output } = out;
 
         // let tx_out = tx_2462.output.first().unwrap();
         // let v = encode_to_vec::<TxOut>(tx_out);
@@ -149,7 +149,7 @@ mod tests {
         );
 
         let out = &outs[1];
-        let (outpoint, output) = out;
+        let Outs { outpoint , output } = out;
         assert_eq!(outpoint.txid.to_byte_array(), tx_2462.compute_txid().to_byte_array());
         assert_eq!(outpoint.vout, 1);
         assert_eq!(output.value, tx_2462.output.get(1).unwrap().value);
@@ -159,7 +159,7 @@ mod tests {
         );
 
         let out = &outs[2];
-        let (outpoint, output) = out;
+        let Outs { outpoint , output } = out;
         assert_eq!(outpoint.txid.to_byte_array(), tx_8926.compute_txid().to_byte_array());
         assert_eq!(outpoint.vout, 0);
         assert_eq!(output.value, tx_8926.output.first().unwrap().value);
@@ -169,7 +169,7 @@ mod tests {
         );
 
         let out = &outs[3];
-        let (outpoint, output) = out;
+        let Outs { outpoint , output } = out;
         assert_eq!(outpoint.txid.to_byte_array(), tx_8926.compute_txid().to_byte_array());
         assert_eq!(outpoint.vout, 1);
         assert_eq!(output.value, tx_8926.output.get(1).unwrap().value);

@@ -110,7 +110,7 @@ fn main() {
             }
         }
         WalletCmd::PrintUtxos { outs_path, spent_path } => {
-            let outs = OutsFile::new(&outs_path).read();
+            let outs = OutsFile::new(&outs_path).read().iter().map(|outs| (outs.outpoint, outs.output.clone())).collect();
             let spent_outpoints = SpentFile::new(&spent_path).read();
             let coins = from_outs(outs, spent_outpoints);
 
@@ -129,7 +129,7 @@ fn main() {
             }
         }
         WalletCmd::PrintBalance { outs_path, spent_path } => {
-            let outs_file = OutsFile::new(&outs_path).read();
+            let outs_file = OutsFile::new(&outs_path).read().iter().map(|outs| (outs.outpoint, outs.output.clone())).collect();
             let spent_outpoints = SpentFile::new(&spent_path).read();
             let coins = from_outs(outs_file, spent_outpoints);
             let unique_addresses: Vec<_> = coins
@@ -158,7 +158,7 @@ fn main() {
             let kp = Keypair::from_secret_key(&s, &sk);
             let bitcoin_fee_rate = FeeRate::from_sat_per_vb_u32(fee_rate);
 
-            let outs = OutsFile::new(&outs_path).read();
+            let outs = OutsFile::new(&outs_path).read().iter().map(|outs| (outs.outpoint, outs.output.clone())).collect();
             let spent_outpoints = SpentFile::new(&spent_path).read();
             let coins = from_outs(outs, spent_outpoints);
             let select_coins: Vec<_> = index_list
@@ -178,7 +178,7 @@ fn main() {
         WalletCmd::Spend { amount, outs_path, spent_path, keys_path, addr, fee_rate } => {
             let bitcoin_fee_rate = FeeRate::from_sat_per_vb_u32(fee_rate);
 
-            let outs = OutsFile::new(&outs_path).read();
+            let outs = OutsFile::new(&outs_path).read().iter().map(|outs| (outs.outpoint, outs.output.clone())).collect();
             let spent_outpoints = SpentFile::new(&spent_path).read();
             let coins = from_outs(outs, spent_outpoints);
             println!("{:#?}", coins);

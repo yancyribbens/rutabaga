@@ -2,6 +2,7 @@ const PROTOCOL_VERSION: u32 = 70015;
 
 use rutabaga::hash_tracker::HashTracker;
 use rutabaga::outs_file::OutsFile;
+use rutabaga::file_entry::outs_entry::Outs;
 use rutabaga::spent_file::SpentFile;
 
 use std::io::{BufReader, Write};
@@ -171,7 +172,9 @@ async fn connect(
                             outs_file.append_entries(outs);
 
                             // check if any of the outpoints are spent
-                            let spent_outs = outpoint_grep(outs_file.read(), block);
+                            let stored_outs: Vec<_> =
+                                outs_file.read().iter().map(|outs| (outs.outpoint, outs.output.clone())).collect();
+                            let spent_outs = outpoint_grep(stored_outs, block);
 
                             spent_file.append_entries(spent_outs);
                         } else {
@@ -731,8 +734,8 @@ mod tests {
         let mut outs = OutsFile::new(outs_file.path()); 
         assert!(outs.len() == 1);
 
-        let (_, ref tx_out) = outs.read()[0];
-        assert_eq!(tx_out.value.to_sat(), 1_000);
+        let Outs { outpoint, ref output } = outs.read()[0];
+        assert_eq!(output.value.to_sat(), 1_000);
     }
 
     #[tokio::test]
@@ -798,8 +801,8 @@ mod tests {
 
         let mut outs = OutsFile::new(outs_file.path()); 
         assert!(outs.len() == 1);
-        let (_, ref tx_out) = outs.read()[0];
-        assert_eq!(tx_out.value.to_sat(), 1_000);
+        let Outs { outpoint, ref output } = outs.read()[0];
+        assert_eq!(output.value.to_sat(), 1_000);
 
         let mut spent = SpentFile::new(spent_file.path()); 
         assert!(spent.len() == 1);
