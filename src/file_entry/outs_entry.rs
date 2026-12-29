@@ -63,7 +63,7 @@ pub struct Outs {
 }
 
 encoding::encoder_newtype! {
-    /// The encoder for the [`Address`] type.
+    /// The encoder for the [`Outs`] type.
     pub struct OutsEncoder<'e>(encoding::Encoder2<
         bitcoin::transaction::OutPointEncoder<'e>,
         bitcoin::transaction::TxOutEncoder<'e>,
