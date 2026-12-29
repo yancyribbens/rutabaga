@@ -62,6 +62,14 @@ pub struct Outs {
     pub output: TxOut
 }
 
+encoding::encoder_newtype! {
+    /// The encoder for the [`Address`] type.
+    pub struct OutsEncoder<'e>(encoding::Encoder2<
+        bitcoin::transaction::OutPointEncoder<'e>,
+        bitcoin::transaction::TxOutEncoder<'e>,
+    >);
+}
+
 //impl Entry {
     //pub(crate) const SIZE: usize = 32 + 4 + 8 + 34;
 
