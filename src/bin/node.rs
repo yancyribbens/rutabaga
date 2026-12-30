@@ -166,10 +166,13 @@ async fn connect(
                             hash_tracker.insert_and_store(block_hash, height);
 
                             // check the block for any matching keys
-                            let outs = script_grep(spend_script, block);
+                            let outs = script_grep(spend_script, block)
+                                .iter()
+                                .map(|(outpoint, output)| Outs { outpoint: *outpoint, output: output.clone() })
+                                .collect();
 
                             // write any of the keys and value
-                            outs_file.append_entries(outs);
+                            outs_file.write_items(outs);
 
                             // check if any of the outpoints are spent
                             let stored_outs: Vec<_> = outs_file

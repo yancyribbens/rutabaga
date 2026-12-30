@@ -14,6 +14,8 @@ use bitcoin::{OutPoint, TxOut};
 use bitcoin::encoding::Decode;
 use bitcoin::encoding;
 
+use crate::file_entry::outs_entry::encoding::Encoder2;
+
 type OutsInnerDecoder = encoding::Decoder2<
     bitcoin::transaction::OutPointDecoder,
     bitcoin::transaction::TxOutDecoder,
@@ -60,6 +62,21 @@ pub struct OutsDecoderError(<OutsInnerDecoder as encoding::Decoder>::Error);
 pub struct Outs {
     pub outpoint: OutPoint,  
     pub output: TxOut
+}
+
+impl encoding::Encode for Outs {
+    type Encoder<'e>
+        = OutsEncoder<'e>
+    where
+        Self: 'e;
+
+    fn encoder(&self) -> Self::Encoder<'_> {
+        let enc = encoding::Encoder2::new(
+            self.outpoint.encoder(),
+            self.output.encoder()
+        );
+        OutsEncoder::new(enc)
+    }
 }
 
 encoding::encoder_newtype! {

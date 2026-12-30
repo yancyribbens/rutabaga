@@ -12,7 +12,7 @@ use std::io::prelude::*;
 
 use crate::file_entry::outs_entry;
 
-use bitcoin::encoding::{encode_to_writer, decode_from_read, Decode};
+use bitcoin::encoding::{encode_to_writer, decode_from_read, Encode, Decode};
 use bitcoin::encoding::error::ReadError;
 use std::io::BufReader;
 
@@ -63,36 +63,28 @@ impl OutsFile {
         outs
     }
 
-    // Write an entry to file.
-    //
-    // store:
-    //  OutPoint { tx_id,: 32 bytes, vout: 4 bytes }
-    //  TxOut { value: 8 bytes, compact_size: 1 byte, script_pukey: 34 bytes }
-    //
-    // memory layout:
-    //  [32 bytes, 4 bytes, 8 bytes, 1 byte, 34 bytes] -> 79 bytes
-    pub fn write_entry(&mut self, outpoint: OutPoint, output: TxOut) {
-        encode_to_writer(&outpoint, &self.file).unwrap();
-        encode_to_writer(&output, &self.file).unwrap();
+    // Write type to file.
+    pub fn write_item<T: Encode>(&mut self, item: T) {
+        encode_to_writer(&item, &self.file).unwrap()
     }
 
     // append a list of entries to file
-    pub fn append_entries(&mut self, outs: Vec<(OutPoint, TxOut)>) {
-        outs.into_iter().for_each(|(outpoint, output)| self.append_entry(outpoint, output))
+    pub fn write_items<T: Encode>(&mut self, items: Vec<T>) {
+        items.into_iter().for_each(|item| self.write_item(item))
     }
 
     // append a list of entries to file
-    pub fn append_entry(&mut self, outpoint: OutPoint, output: TxOut) {
-        info!("write entry: {:?} {:?}", outpoint, output);
-        let stored_outs: Vec<_> = self.read().iter().map(|outs: &Outs| (outs.outpoint, outs.output.clone())).collect();
-        let duplicate = stored_outs.contains(&(outpoint, output.clone()));
+    //pub fn append_entry<T: Encode>(&mut self, item: T) {
+        //info!("write entry: {:?} {:?}", outpoint, output);
+        //let stored_outs: Vec<_> = self.read();
+        //let duplicate = stored_outs.contains(&(outpoint, output.clone()));
 
-        if !duplicate {
-            self.write_entry(outpoint, output);
-        } else {
-            debug!("found duplicate, not recording");
-        }
-    }
+        //if !duplicate {
+            //self.write_entry(outpoint, output);
+        //} else {
+            //debug!("found duplicate, not recording");
+        //}
+    //}
 }
 
 #[cfg(test)]
