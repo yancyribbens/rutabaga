@@ -74,6 +74,8 @@ impl OutsFile {
     }
 
     // append a list of entries to file
+    // TODO this now needs both decode and encode since to check for dup requires
+    // decoding all entries need to rethink.
     //pub fn append_entry<T: Encode>(&mut self, item: T) {
         //info!("write entry: {:?} {:?}", outpoint, output);
         //let stored_outs: Vec<_> = self.read();

@@ -13,6 +13,9 @@ use bitcoin::{OutPoint, TxOut};
 
 use bitcoin::encoding::Decode;
 use bitcoin::encoding;
+use bitcoin::script::ScriptEncoder;
+
+use bitcoin::amount::AmountEncoder;
 
 use crate::file_entry::outs_entry::encoding::Encoder2;
 
@@ -80,9 +83,10 @@ impl encoding::Encode for Outs {
 }
 
 encoding::encoder_newtype! {
-    /// The encoder for the [`Outs`] type.
+    // The encoder for the [`Outs`] type.
     pub struct OutsEncoder<'e>(encoding::Encoder2<
         bitcoin::transaction::OutPointEncoder<'e>,
-        bitcoin::transaction::TxOutEncoder<'e>,
+        //bitcoin::transaction::TxOutEncoder<'e>
+        encoding::Encoder2<AmountEncoder<'e>, ScriptEncoder<'e>>
     >);
 }
