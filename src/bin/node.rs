@@ -3,7 +3,6 @@ const PROTOCOL_VERSION: u32 = 70015;
 use rutabaga::hash_tracker::HashTracker;
 use rutabaga::consensus_encoding_file::EncodingFile;
 use rutabaga::file_entry::outs_entry::Outs;
-use rutabaga::spent_file::SpentFile;
 
 use std::io::{BufReader, Write};
 use std::path::Path;
@@ -116,7 +115,7 @@ async fn connect(
 ) -> std::io::Result<()> {
     let mut hash_tracker = HashTracker::new(tracker_path);
     let mut outs_file = EncodingFile::new(outs_path);
-    let mut spent_file = SpentFile::new(spent_path);
+    let mut spent_file = EncodingFile::new(spent_path);
     let mut handshake_complete = false;
     let mut recieved_version_msg = false;
 
@@ -181,7 +180,7 @@ async fn connect(
                                 .map(|outs: &Outs| (outs.outpoint, outs.output.clone())).collect();
                             let spent_outs = outpoint_grep(stored_outs, block);
 
-                            spent_file.append_entries(spent_outs);
+                            spent_file.write_unique_items(spent_outs);
                         } else {
                             debug!(
                                 "ignoring block {} received out of order preceded by {}",
