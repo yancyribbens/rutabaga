@@ -20,7 +20,7 @@ use bitcoin::BlockHash;
 use bitcoin::p2p::message_blockdata::LocatableBlocks;
 use log::{debug, info, trace};
 
-use crate::file_entry::hash_tracker;
+use crate::codecs::hash_tracker;
 
 const GENESIS_BLOCKHASH: &str = "00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef6";
 

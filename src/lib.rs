@@ -1,5 +1,5 @@
 pub mod hash_tracker;
-pub mod file_entry;
+pub mod codecs;
 pub mod record_modifier;
 pub mod consensus_encoding_file;
 

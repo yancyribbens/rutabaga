@@ -2,7 +2,7 @@ const PROTOCOL_VERSION: u32 = 70015;
 
 use rutabaga::hash_tracker::HashTracker;
 use rutabaga::consensus_encoding_file::EncodingFile;
-use rutabaga::file_entry::outs_entry::Outs;
+use rutabaga::codecs::outs_entry::Outs;
 
 use std::io::{BufReader, Write};
 use std::path::Path;
