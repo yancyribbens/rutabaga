@@ -1,5 +1,4 @@
 use rutabaga::consensus_encoding_file::EncodingFile;
-use rutabaga::spent_file::SpentFile;
 
 use bitcoin::key::Keypair;
 use bitcoin::secp256k1::rand;
@@ -113,7 +112,7 @@ fn main() {
         }
         WalletCmd::PrintUtxos { outs_path, spent_path } => {
             let outs = EncodingFile::new(&outs_path).read().iter().map(|outs: &Outs| (outs.outpoint, outs.output.clone())).collect();
-            let spent_outpoints = SpentFile::new(&spent_path).read();
+            let spent_outpoints = EncodingFile::new(&spent_path).read();
             let coins = from_outs(outs, spent_outpoints);
 
             for (i, coin) in coins.iter().enumerate() {
@@ -122,7 +121,7 @@ fn main() {
             }
         }
         WalletCmd::PrintSpentOutputs { spent_path } => {
-            let spent = SpentFile::new(&spent_path).read();
+            let spent: Vec<OutPoint> = EncodingFile::new(&spent_path).read();
             println!("count: {:?}", spent.len());
 
             for s in spent {
@@ -132,7 +131,7 @@ fn main() {
         }
         WalletCmd::PrintBalance { outs_path, spent_path } => {
             let outs_file = EncodingFile::new(&outs_path).read().iter().map(|outs: &Outs| (outs.outpoint, outs.output.clone())).collect();
-            let spent_outpoints = SpentFile::new(&spent_path).read();
+            let spent_outpoints = EncodingFile::new(&spent_path).read();
             let coins = from_outs(outs_file, spent_outpoints);
             let unique_addresses: Vec<_> = coins
                 .iter()
@@ -161,7 +160,7 @@ fn main() {
             let bitcoin_fee_rate = FeeRate::from_sat_per_vb_u32(fee_rate);
 
             let outs = EncodingFile::new(&outs_path).read().iter().map(|outs: &Outs| (outs.outpoint, outs.output.clone())).collect();
-            let spent_outpoints = SpentFile::new(&spent_path).read();
+            let spent_outpoints = EncodingFile::new(&spent_path).read();
             let coins = from_outs(outs, spent_outpoints);
             let select_coins: Vec<_> = index_list
                 .split(',')
@@ -181,7 +180,7 @@ fn main() {
             let bitcoin_fee_rate = FeeRate::from_sat_per_vb_u32(fee_rate);
 
             let outs = EncodingFile::new(&outs_path).read().iter().map(|outs: &Outs| (outs.outpoint, outs.output.clone())).collect();
-            let spent_outpoints = SpentFile::new(&spent_path).read();
+            let spent_outpoints = EncodingFile::new(&spent_path).read();
             let coins = from_outs(outs, spent_outpoints);
             println!("{:#?}", coins);
 

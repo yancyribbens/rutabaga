@@ -808,9 +808,9 @@ mod tests {
         let Outs { outpoint: _, ref output } = outs.read()[0];
         assert_eq!(output.value.to_sat(), 1_000);
 
-        let mut spent = SpentFile::new(spent_file.path()); 
-        assert!(spent.len() == 1);
-        let outpoint = spent.read()[0];
+        let mut spent = EncodingFile::new(spent_file.path()); 
+        assert!(spent.len::<OutPoint>() == 1);
+        let outpoint: OutPoint = spent.read()[0];
         assert_eq!(outpoint.vout, 1);
         assert_eq!(outpoint.txid, tx_8926.compute_txid());
     }
