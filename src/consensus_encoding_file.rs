@@ -2,21 +2,16 @@
 //!
 //! Read/write anything that can be consensus Encoded/Decoded.
 
-use bitcoin::{OutPoint, TxOut};
 use std::path::Path;
 
 use std::fs::File;
 use std::io::prelude::*;
-
-use crate::file_entry::outs_entry;
 
 use bitcoin::encoding::{encode_to_writer, decode_from_read, Encode, Decode};
 use bitcoin::encoding::error::ReadError;
 use std::io::BufReader;
 
 use log::{debug, info};
-
-use self::outs_entry::Outs;
 
 pub struct EncodingFile {
     pub file: File,
@@ -71,8 +66,8 @@ impl EncodingFile {
         items.into_iter().for_each(|item| self.write_item(item))
     }
 
-    pub fn write_unique_item<T: Encode + Decode + std::cmp::PartialEq>(&mut self, item: T) {
-        //info!("write entry: {:?} {:?}", outpoint, output);
+    pub fn write_unique_item<T: Encode + Decode + std::cmp::PartialEq + std::fmt::Debug>(&mut self, item: T) {
+        info!("write entry: {:?}", item);
         let stored_outs: Vec<_> = self.read();
         let duplicate = stored_outs.contains(&item);
 
@@ -83,7 +78,7 @@ impl EncodingFile {
         }
     }
 
-    pub fn write_unique_items<T: Encode + Decode + std::cmp::PartialEq>(&mut self, items: Vec<T>) {
+    pub fn write_unique_items<T: Encode + Decode + std::cmp::PartialEq + std::fmt::Debug>(&mut self, items: Vec<T>) {
         items.into_iter().for_each(|item| self.write_unique_item(item))
     }
 }

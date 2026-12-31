@@ -1,13 +1,6 @@
 //! # OutsEntry
 //!
 //! Creates an entry for Outs (Output and Outpoint).
-//!
-//! items:
-//!  OutPoint { tx_id,: 32 bytes, vout: 4 bytes }
-//!  TxOut { value: 8 bytes, script_pukey: 34 bytes }
-//!
-//! memory layout:
-//!  [32 bytes, 4 bytes, 8 bytes, 34 bytes] -> 78 bytes
 
 use bitcoin::{OutPoint, TxOut};
 
@@ -17,7 +10,6 @@ use bitcoin::script::ScriptEncoder;
 
 use bitcoin::amount::AmountEncoder;
 
-use crate::file_entry::outs_entry::encoding::Encoder2;
 
 type OutsInnerDecoder = encoding::Decoder2<
     bitcoin::transaction::OutPointDecoder,
