@@ -1,7 +1,7 @@
 const PROTOCOL_VERSION: u32 = 70015;
 
 use rutabaga::hash_tracker::HashTracker;
-use rutabaga::outs_file::OutsFile;
+use rutabaga::consensus_encoding_file::EncodingFile;
 use rutabaga::file_entry::outs_entry::Outs;
 use rutabaga::spent_file::SpentFile;
 
@@ -115,7 +115,7 @@ async fn connect(
     tracker_path: &Path,
 ) -> std::io::Result<()> {
     let mut hash_tracker = HashTracker::new(tracker_path);
-    let mut outs_file = OutsFile::new(outs_path);
+    let mut outs_file = EncodingFile::new(outs_path);
     let mut spent_file = SpentFile::new(spent_path);
     let mut handshake_complete = false;
     let mut recieved_version_msg = false;
@@ -736,7 +736,7 @@ mod tests {
 
         assert!(handle.join().is_ok());
 
-        let mut outs = OutsFile::new(outs_file.path()); 
+        let mut outs = EncodingFile::new(outs_file.path()); 
         assert!(outs.len::<Outs>() == 1);
 
         let Outs { outpoint: _, ref output } = outs.read()[0];
@@ -804,7 +804,7 @@ mod tests {
 
         assert!(handle.join().is_ok());
 
-        let mut outs = OutsFile::new(outs_file.path()); 
+        let mut outs = EncodingFile::new(outs_file.path()); 
         assert!(outs.len::<Outs>() == 1);
         let Outs { outpoint: _, ref output } = outs.read()[0];
         assert_eq!(output.value.to_sat(), 1_000);
