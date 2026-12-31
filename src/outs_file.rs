@@ -73,20 +73,18 @@ impl OutsFile {
         items.into_iter().for_each(|item| self.write_item(item))
     }
 
-    // append a list of entries to file
-    // TODO this now needs both decode and encode since to check for dup requires
-    // decoding all entries need to rethink.
-    //pub fn append_entry<T: Encode>(&mut self, item: T) {
+    // TODO add unique to name possibly.  unsure if to keep this.
+    pub fn append_entry<T: Encode + Decode + std::cmp::PartialEq>(&mut self, item: T) {
         //info!("write entry: {:?} {:?}", outpoint, output);
-        //let stored_outs: Vec<_> = self.read();
-        //let duplicate = stored_outs.contains(&(outpoint, output.clone()));
+        let stored_outs: Vec<_> = self.read();
+        let duplicate = stored_outs.contains(&item);
 
-        //if !duplicate {
-            //self.write_entry(outpoint, output);
-        //} else {
-            //debug!("found duplicate, not recording");
-        //}
-    //}
+        if !duplicate {
+            self.write_item(item);
+        } else {
+            debug!("found duplicate, not recording");
+        }
+    }
 }
 
 #[cfg(test)]
