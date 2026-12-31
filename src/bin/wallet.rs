@@ -13,7 +13,7 @@ use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
 use std::str::FromStr;
-use rutabaga::codecs::outs_entry::Outs;
+use rutabaga::codecs::outs_codec::Outs;
 
 
 #[derive(clap::Parser)]
