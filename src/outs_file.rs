@@ -73,8 +73,7 @@ impl OutsFile {
         items.into_iter().for_each(|item| self.write_item(item))
     }
 
-    // TODO add unique to name possibly.  unsure if to keep this.
-    pub fn append_entry<T: Encode + Decode + std::cmp::PartialEq>(&mut self, item: T) {
+    pub fn write_unique_item<T: Encode + Decode + std::cmp::PartialEq>(&mut self, item: T) {
         //info!("write entry: {:?} {:?}", outpoint, output);
         let stored_outs: Vec<_> = self.read();
         let duplicate = stored_outs.contains(&item);
@@ -84,6 +83,10 @@ impl OutsFile {
         } else {
             debug!("found duplicate, not recording");
         }
+    }
+
+    pub fn write_unique_items<T: Encode + Decode + std::cmp::PartialEq>(&mut self, items: Vec<T>) {
+        items.into_iter().for_each(|item| self.write_unique_item(item))
     }
 }
 
@@ -106,10 +109,10 @@ mod tests {
         let mut outs_file = OutsFile::new(&outs_path);
 
         let outs = outs_from_tx(&tx_2462);
-        outs_file.append_entries(outs);
+        outs_file.write_items(outs);
 
         let outs = outs_from_tx(&tx_8926);
-        outs_file.append_entries(outs);
+        outs_file.write_items(outs);
 
         let outs = outs_file.read();
         assert_eq!(outs.len(), 4);
@@ -167,10 +170,10 @@ mod tests {
 
         let tx_2462 = get_transaction("2462");
         let outs = outs_from_tx(&tx_2462);
-        outs_file.append_entries(outs);
+        outs_file.write_unique_items(outs);
 
         let outs = outs_from_tx(&tx_2462);
-        outs_file.append_entries(outs);
+        outs_file.write_unique_items(outs);
 
         let outs: Vec<Outs> = outs_file.read();
         assert_eq!(outs.len(), 2);
