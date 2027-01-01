@@ -13,6 +13,7 @@ use std::io::BufReader;
 
 use log::{debug, info};
 
+#[derive(Debug)]
 pub struct EncodingFile {
     pub file: File,
 }

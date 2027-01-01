@@ -21,6 +21,7 @@ use bitcoin::p2p::message_blockdata::LocatableBlocks;
 use log::{debug, info, trace};
 
 use crate::codecs::hash_tracker;
+use crate::consensus_encoding_file::EncodingFile;
 
 const GENESIS_BLOCKHASH: &str = "00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef6";
 
@@ -33,7 +34,7 @@ pub enum HashTrackerError {
 
 #[derive(Debug)]
 pub struct HashTracker {
-    file: File,
+    file: EncodingFile,
     map: HashMap<BlockHash, u32>,
     tip_height: u32
 }
@@ -56,15 +57,9 @@ impl HashTracker {
     pub fn new(path: &Path) -> Self {
         debug!("Loading HashTracker {:?}", path);
 
-        let mut file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(path)
-            .unwrap();
+        let mut file = EncodingFile::new(path);
 
-        let resume = Self::resume_from_file(&file);
+        let resume = Self::resume_from_file(&mut file);
         info!("resume from stored chain data: {:?}", file);
         let mut map = HashMap::new();
 
@@ -81,80 +76,83 @@ impl HashTracker {
         Self { file, map, tip_height }
     }
 
-    fn resume_from_file(file: &File) -> bool {
-        let bytes = file.metadata().unwrap().len();
-        assert!(bytes.is_multiple_of(33));
+    fn resume_from_file(file: &mut EncodingFile) -> bool {
+        let bytes = file.len::<BlockHash>();
+        //assert!(bytes.is_multiple_of(33));
         bytes > 0
     }
 
-    fn compute_block_height(file: &File) -> u32 {
-        let bytes = file.metadata().unwrap().len();
+    fn compute_block_height(file: &mut EncodingFile) -> u32 {
+        let bytes = file.len::<BlockHash>();
         (bytes / 33) as u32
     }
 
-    fn write_genesis_hash(file: &mut File, map: &mut HashMap<BlockHash, u32>) {
-        let modifier: &[u8] = Modifier::Add.into();
+    fn write_genesis_hash(file: &mut EncodingFile, map: &mut HashMap<BlockHash, u32>) {
+        //let modifier: &[u8] = Modifier::Add.into();
         let genesis_block_hash: BlockHash = GENESIS_BLOCKHASH.parse().unwrap();
-        let block_hash = genesis_block_hash.to_byte_array();
+        //let block_hash = genesis_block_hash.to_byte_array();
  
-        let mut block_hash_entry = [0u8; 33];
-        block_hash_entry[..1].copy_from_slice(modifier);
-        block_hash_entry[1..].copy_from_slice(&block_hash);
+        //let mut block_hash_entry = [0u8; 33];
+        //block_hash_entry[..1].copy_from_slice(modifier);
+        //block_hash_entry[1..].copy_from_slice(&block_hash);
  
-        file.write_all(&block_hash_entry).unwrap();
+        file.write_item(genesis_block_hash);
         map.insert(genesis_block_hash, 0u32);
     }
 
-    fn read_file_into_map(file: &mut File, map: &mut HashMap<BlockHash, u32>) -> u32 {
+    fn read_file_into_map(file: &mut EncodingFile, map: &mut HashMap<BlockHash, u32>) -> u32 {
         let block_height = Self::compute_block_height(file);
         let mut buf = [0; 33];
         let mut read_count = 0;
         let mut tip_height = 0;
-        while read_count < block_height {
-            file.read_exact(&mut buf).unwrap();
+        let block_hashes: Vec<BlockHash> = file.read(); 
 
-            if !buf.starts_with(&[0]) {
-                let stored_hash: BlockHash = BlockHash::from_slice(&buf[1..]).unwrap();
+        //while read_count < block_height {
+            //file.read_exact(&mut buf).unwrap();
 
-                trace!(
-                    "reading hash from file at height: {:?} with hash {:?}",
-                    read_count,
-                    stored_hash
-                );
+            //if !buf.starts_with(&[0]) {
+                //let stored_hash: BlockHash = BlockHash::from_slice(&buf[1..]).unwrap();
 
-                map.insert(stored_hash, tip_height);
-                tip_height += 1;
-            } else {
-                let stored_hash: BlockHash = BlockHash::from_slice(&buf[1..]).unwrap();
+                //trace!(
+                    //"reading hash from file at height: {:?} with hash {:?}",
+                    //read_count,
+                    //stored_hash
+                //);
 
-                trace!(
-                    "hash marked as deleted at height: {:?} with hash {:?}",
-                    read_count,
-                    stored_hash
-                );
+                //map.insert(stored_hash, tip_height);
+                //tip_height += 1;
+            //} else {
+                //let stored_hash: BlockHash = BlockHash::from_slice(&buf[1..]).unwrap();
 
-                map.remove(&stored_hash).unwrap();
-                tip_height -= 1;
-            }
+                //trace!(
+                    //"hash marked as deleted at height: {:?} with hash {:?}",
+                    //read_count,
+                    //stored_hash
+                //);
 
-            read_count += 1;
-        }
+                //map.remove(&stored_hash).unwrap();
+                //tip_height -= 1;
+            //}
 
-        tip_height - 1
+            //read_count += 1;
+        //}
+
+        //tip_height - 1
+        block_hashes.len().try_into().unwrap()
     }
 
     pub fn insert_and_store(&mut self, block_hash: BlockHash, height: u32) {
-        while height <= self.tip_height {
-            let stored_hash = self.get_hash_by_height(self.tip_height).unwrap();
-            self.map.remove(&stored_hash).unwrap();
-            let entry = hash_tracker::Entry { modifier: Modifier::Remove, block_hash: stored_hash };
-            self.file.write_all(&entry.into_array()).unwrap();
-            self.tip_height -= 1;
-        }
+        //while height <= self.tip_height {
+            //let stored_hash = self.get_hash_by_height(self.tip_height).unwrap();
+            //self.map.remove(&stored_hash).unwrap();
+            //let entry = hash_tracker::Entry { modifier: Modifier::Remove, block_hash: stored_hash };
+            //self.file.write_item(stored_hash);
+            //self.tip_height -= 1;
+        //}
 
         let _ = self.map.insert(block_hash, height);
-        let entry = hash_tracker::Entry { modifier: Modifier::Add, block_hash };
-        self.file.write_all(&entry.into_array()).unwrap();
+        //let entry = hash_tracker::Entry { modifier: Modifier::Add, block_hash };
+        self.file.write_item(block_hash);
         self.tip_height += 1;
     }
 
