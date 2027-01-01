@@ -35,8 +35,10 @@ impl EncodingFile {
     }
 
     // read a list of entries from file
+    // TODO rename to read_to_vec
+    // or possibly change this to take a closure that gets run for each item
     pub fn read<T: Decode>(&mut self) -> Vec<T> {
-        let mut outs: Vec<T> = vec![];
+        let mut items: Vec<T> = vec![];
 
         self.file.rewind().unwrap();
         let read_stream = self.file.try_clone().unwrap();
@@ -47,14 +49,14 @@ impl EncodingFile {
             let read: Result<T, ReadError<_>> = decode_from_read::<T, _>(&mut reader); 
             match read {
                 Ok(out) => {
-                    outs.push(out);
+                    items.push(out);
                 }
                 Err(_) => {
                     break;
                 }
             }
         }
-        outs
+        items
     }
 
     // Write type to file.
