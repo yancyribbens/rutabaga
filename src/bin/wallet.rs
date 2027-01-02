@@ -102,13 +102,13 @@ fn main() {
             println!("{}", kp.secret_key().display_secret());
         }
         WalletCmd::PrintOutputs { outs_path } => {
-            let outs: Vec<Outs> = EncodingFile::new(&outs_path).read();
-            println!("output count: {:?}", outs.len());
+            let c = |out: Outs| { println!("{:#?}", out) };
 
-            for out in outs {
-                println!();
-                println!("{:#?}", out);
-            }
+            let mut encoding_file = EncodingFile::new(&outs_path);
+            encoding_file.read_to_lambda(c);
+            //println!("output count: {:?}", outs.len());
+            //
+
         }
         WalletCmd::PrintUtxos { outs_path, spent_path } => {
             let outs = EncodingFile::new(&outs_path).read().iter().map(|outs: &Outs| (outs.outpoint, outs.output.clone())).collect();

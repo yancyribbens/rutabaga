@@ -34,6 +34,31 @@ impl EncodingFile {
         self.read::<T>().len() == 0
     }
 
+    pub fn read_to_lambda<T: Decode, L>(&mut self, mut lambda: L) -> Vec<T>
+    where
+        L: FnMut(T) -> (),
+    {
+        let mut items: Vec<T> = vec![];
+
+        self.file.rewind().unwrap();
+        let read_stream = self.file.try_clone().unwrap();
+        let mut reader = BufReader::new(read_stream);
+        loop {
+            // TODO the ReadError can better describe if it was EoF.
+            // If EoF break normally, otherwise panic or error.
+            let read: Result<T, ReadError<_>> = decode_from_read::<T, _>(&mut reader); 
+            match read {
+                Ok(r) => {
+                    lambda(r);
+                }
+                Err(_) => {
+                    break;
+                }
+            }
+        }
+        items
+    }
+
     // read a list of entries from file
     // TODO rename to read_to_vec
     // or possibly change this to take a closure that gets run for each item
