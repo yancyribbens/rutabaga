@@ -34,11 +34,11 @@ impl EncodingFile {
         self.read::<T>().len() == 0
     }
 
-    pub fn read_to_lambda<T: Decode, L>(&mut self, mut lambda: L) -> Vec<T>
+    pub fn read_to_lambda<T: Decode, L>(&mut self, mut lambda: L) -> u32 
     where
         L: FnMut(T) -> (),
     {
-        let mut items: Vec<T> = vec![];
+        let mut len: u32 = 0;
 
         self.file.rewind().unwrap();
         let read_stream = self.file.try_clone().unwrap();
@@ -50,13 +50,14 @@ impl EncodingFile {
             match read {
                 Ok(r) => {
                     lambda(r);
+                    len += 1;
                 }
                 Err(_) => {
                     break;
                 }
             }
         }
-        items
+        len
     }
 
     // read a list of entries from file

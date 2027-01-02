@@ -105,10 +105,8 @@ fn main() {
             let c = |out: Outs| { println!("{:#?}", out) };
 
             let mut encoding_file = EncodingFile::new(&outs_path);
-            encoding_file.read_to_lambda(c);
-            //println!("output count: {:?}", outs.len());
-            //
-
+            let count = encoding_file.read_to_lambda(c);
+            println!("output count: {:?}", count);
         }
         WalletCmd::PrintUtxos { outs_path, spent_path } => {
             let outs = EncodingFile::new(&outs_path).read().iter().map(|outs: &Outs| (outs.outpoint, outs.output.clone())).collect();
